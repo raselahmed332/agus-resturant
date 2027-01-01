@@ -219,6 +219,7 @@ export function AppProvider({ children }) {
   )
   const [cartOpen, setCartOpen] = useState(false)
   const [tableNumber, setTableNumberState] = useState(getInitialTableNumber)
+  const [orderNote, setOrderNoteState] = useState(() => String(readStorage(KEYS.orderNote, '') || '').slice(0, 240))
   const [cartNotice, setCartNotice] = useState(null)
   const [storageProbeOk] = useState(isStorageAvailable)
   const [storageWarning, setStorageWarning] = useState(getLastStorageFailure)
@@ -229,6 +230,7 @@ export function AppProvider({ children }) {
   const historyRef = useRef(publishHistory)
   const cartRef = useRef(cart)
   const tableNumberRef = useRef(tableNumber)
+  const orderNoteRef = useRef(orderNote)
   const confirmLock = useRef(false)
   useEffect(() => {
     publishedRef.current = published
@@ -339,6 +341,7 @@ export function AppProvider({ children }) {
         setPageMeta(nextMeta)
       }
       if (activity) recordActivity(activity.type, activity.label, activity.action)
+      return touched
     },
     [recordActivity],
   )
@@ -408,6 +411,47 @@ export function AppProvider({ children }) {
     writeStorage(KEYS.pageDrafts, next)
   }, [])
 
+  const restoreDraft = useCallback((pageId, slice) => {
+    if (!pageId || !slice) return
+    const next = { ...pageDraftsRef.current, [pageId]: structuredClone(slice) }
+    pageDraftsRef.current = next
+    setPageDrafts(next)
+    writeStorage(KEYS.pageDrafts, next)
+  }, [])
+
+  const exportData = useCallback(() => ({
+    app: 'agus-restaurant',
+    exportedAt: new Date().toISOString(),
+    published: publishedRef.current,
+    pageDrafts: pageDraftsRef.current,
+    pageMeta: pageMetaRef.current,
+    publishHistory: historyRef.current,
+    orders: readStorage(KEYS.orders, []),
+    cart: cartRef.current,
+  }), [])
+
+  const importData = useCallback((data) => {
+    if (!data || data.app !== 'agus-restaurant' || !data.published) return false
+    const nextPublished = normalizeContent(data.published)
+    const nextDrafts = data.pageDrafts && typeof data.pageDrafts === 'object' ? data.pageDrafts : {}
+    const nextMeta = data.pageMeta && typeof data.pageMeta === 'object' ? data.pageMeta : {}
+    const nextHistory = Array.isArray(data.publishHistory) ? data.publishHistory : []
+    publishedRef.current = nextPublished
+    pageDraftsRef.current = nextDrafts
+    pageMetaRef.current = nextMeta
+    historyRef.current = nextHistory
+    setPublished(nextPublished)
+    setPageDrafts(nextDrafts)
+    setPageMeta(nextMeta)
+    setPublishHistory(nextHistory)
+    writeStorage(KEYS.content, nextPublished)
+    writeStorage(KEYS.pageDrafts, nextDrafts)
+    writeStorage(KEYS.pageMeta, nextMeta)
+    writeStorage(KEYS.publishHistory, nextHistory)
+    if (Array.isArray(data.orders)) { setOrders(data.orders); writeStorage(KEYS.orders, data.orders) }
+    return true
+  }, [])
+
   const resetDemoData = useCallback(() => {
     const seed = createSeedContent()
     publishedRef.current = seed
@@ -432,7 +476,7 @@ export function AppProvider({ children }) {
     setCart((prev) => {
       const existing = prev.find((item) => item.foodId === food.id)
       if (existing) {
-        return prev.map((item) => (item.foodId === food.id ? { ...item, qty: item.qty + 1 } : item))
+        return prev.map((item) => (item.foodId === food.id ? { ...item, qty: Math.min(99, item.qty + 1) } : item))
       }
       return [
         ...prev,
@@ -457,7 +501,7 @@ export function AppProvider({ children }) {
   }, [])
 
   const setCartQty = useCallback((foodId, qty) => {
-    const nextQty = Math.max(0, Number(qty) || 0)
+    const nextQty = Math.min(99, Math.max(0, Number(qty) || 0))
     setCart((prev) =>
       nextQty === 0
         ? prev.filter((item) => item.foodId !== foodId)
@@ -473,6 +517,27 @@ export function AppProvider({ children }) {
     cartRef.current = []
     setCart([])
     setCartNotice(null)
+  }, [])
+
+  const setCartItems = useCallback((items) => {
+    const next = (Array.isArray(items) ? items : []).map((item) => ({ ...item, qty: Math.min(99, Math.max(1, Number(item.qty) || 1)) }))
+    cartRef.current = next
+    setCart(next)
+    writeStorage(KEYS.cart, next)
+  }, [])
+  const replaceCartLine = useCallback((lineId, nextLine) => {
+    setCart((prev) => {
+      const next = prev.map((item) => ((item.lineId || item.foodId) === lineId ? { ...nextLine, lineId: item.lineId || nextLine.lineId } : item))
+      cartRef.current = next
+      writeStorage(KEYS.cart, next)
+      return next
+    })
+  }, [])
+  const setOrderNote = useCallback((value) => {
+    const next = String(value ?? '').slice(0, 240)
+    orderNoteRef.current = next
+    setOrderNoteState(next)
+    writeStorage(KEYS.orderNote, next)
   }, [])
 
   const setTableNumber = useCallback((value) => {
@@ -532,8 +597,10 @@ export function AppProvider({ children }) {
         : sanitizeTableNumber(tableNumberRef.current)
     const order = {
       id: uid('ord'),
+      code: `AG-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
       createdAt: new Date().toISOString(),
       tableNumber: table || null,
+      note: (options && typeof options === 'object' && 'note' in options ? String(options.note || '') : orderNoteRef.current).slice(0, 240) || null,
       items,
       total,
     }
@@ -544,6 +611,9 @@ export function AppProvider({ children }) {
     setCartNotice(null)
     tableNumberRef.current = ''
     setTableNumberState('')
+    orderNoteRef.current = ''
+    setOrderNoteState('')
+    writeStorage(KEYS.orderNote, '')
     window.setTimeout(() => {
       confirmLock.current = false
     }, 900)
@@ -646,6 +716,9 @@ export function AppProvider({ children }) {
       saveDraft,
       publish,
       discardDraft,
+      restoreDraft,
+      exportData,
+      importData,
       resetDemoData,
       recordActivity,
       meta,
@@ -656,11 +729,15 @@ export function AppProvider({ children }) {
       dismissCartNotice,
       tableNumber,
       setTableNumber,
+      orderNote,
+      setOrderNote,
       addToCart,
       addPackageToCart,
       setCartQty,
       removeFromCart,
       clearCart,
+      setCartItems,
+      replaceCartLine,
       confirmOrder,
       cartOpen,
       openCart,
@@ -696,6 +773,9 @@ export function AppProvider({ children }) {
       saveDraft,
       publish,
       discardDraft,
+      restoreDraft,
+      exportData,
+      importData,
       resetDemoData,
       recordActivity,
       meta,
@@ -706,11 +786,15 @@ export function AppProvider({ children }) {
       dismissCartNotice,
       tableNumber,
       setTableNumber,
+      orderNote,
+      setOrderNote,
       addToCart,
       addPackageToCart,
       setCartQty,
       removeFromCart,
       clearCart,
+      setCartItems,
+      replaceCartLine,
       confirmOrder,
       cartOpen,
       openCart,

@@ -26,9 +26,9 @@ export function HeroPage() {
   return (
     <div>
       <AdminPageHeader
-        eyebrow="Homepage section"
+        eyebrow="Website content"
         title="Hero Slider"
-        description="Add, edit, reorder and activate the full-width homepage slides. All changes are saved to the draft first."
+        description="The one home for the hero slider: add, edit, reorder and activate slides. Changes save automatically to the Hero draft first."
         backTo="/admin/homepage"
         actions={
           <Badge variant="default">

@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Metric-matched local fallbacks: while the self-hosted woff2 files load
+ * (font-display: swap), text renders in a local face scaled to nearly the
+ * same metrics, so headings/body do not visibly reflow on slow mobile.
+ */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('Helvetica Neue');
+  size-adjust: 106%;
+  ascent-override: 92%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Playfair Fallback';
+  src: local('Georgia'), local('Times New Roman');
+  size-adjust: 104%;
+  ascent-override: 94%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Cairo Fallback';
+  src: local('Segoe UI'), local('Arial');
+  size-adjust: 108%;
+  ascent-override: 92%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
+
 :root {
   --bg: #ffffff;
   --surface: #f8f5f0;
@@ -9,11 +39,22 @@
   --text: #222222;
   --muted: #666666;
   --border: #e7e2de;
+  /* Stronger boundary for interactive controls (inputs, switches):
+     the decorative --border is only ~1.3:1, too faint to see. */
+  --border-strong: #8a7d76;
   --primary: #b5122b;
   --primary-hover: #8f1025;
   --primary-soft: #fce8ec;
   --primary-bright: #e52b48;
+  /* Red used as TEXT/icons/focus. Light: same brand red (6.8:1).
+     Dark: brightened below — #b5122b on dark surfaces is only ~2.3-2.8:1. */
+  --primary-text: #b5122b;
   --overlay: rgba(16, 10, 12, 0.55);
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --shadow-soft: 0 8px 30px rgba(24, 16, 18, 0.07);
+  --shadow-lift: 0 18px 50px rgba(24, 16, 18, 0.12);
+  --shadow-drawer: -20px 0 60px rgba(0, 0, 0, 0.18);
   color-scheme: light;
 }
 
@@ -24,11 +65,19 @@
   --text: #f5f5f5;
   --muted: #b5b5b5;
   --border: #353535;
+  --border-strong: #7d7d7d;
+  /* Fills keep the brand red; only the hover fill deepens enough for
+     white text to pass (white on #e52b48 was 4.40:1, #c81e3a passes). */
   --primary: #b5122b;
-  --primary-hover: #e52b48;
+  --primary-hover: #c81e3a;
   --primary-soft: #2a1519;
   --primary-bright: #e52b48;
+  /* 5.2-6.4:1 on dark bg/surface/card — passes small text. */
+  --primary-text: #ff5c73;
   --overlay: rgba(0, 0, 0, 0.62);
+  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
+  --shadow-lift: 0 18px 50px rgba(0, 0, 0, 0.5);
+  --shadow-drawer: -20px 0 60px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
 
@@ -43,6 +92,10 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     min-height: 100vh;
+    /* Marketing body copy was effectively 14px; 15px base. Components
+       with explicit text-sm/text-xs keep their sizes. */
+    font-size: 15px;
+    line-height: 1.55;
     text-rendering: optimizeLegibility;
   }
   ::selection {
@@ -56,7 +109,7 @@
     @apply font-display tracking-tight;
   }
   :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--primary-text);
     outline-offset: 2px;
   }
   input,
@@ -64,6 +117,15 @@
   select,
   button {
     font: inherit;
+  }
+  /* 16px form text on phones stops iOS Safari auto-zooming on focus.
+     Covers raw inputs outside the ui components too. */
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 }
 
@@ -75,14 +137,16 @@
     @apply py-16 md:py-20;
   }
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.32em] text-primary;
+    @apply text-[11px] font-semibold uppercase tracking-[0.32em];
+    color: var(--primary-text);
   }
   .hairline {
     background: linear-gradient(90deg, transparent, var(--border), transparent);
     height: 1px;
   }
   .surface-card {
-    @apply rounded-2xl border border-border bg-card;
+    @apply border border-border bg-card;
+    border-radius: var(--radius-card);
   }
   .scrollbar-hide {
     -ms-overflow-style: none;
@@ -92,22 +156,71 @@
     display: none;
   }
   .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    --tw-ring-color: var(--primary-text);
   }
   .arabic {
-    font-family: 'Cairo', system-ui, sans-serif;
+    font-family: 'Cairo', 'Cairo Fallback', system-ui, sans-serif;
     direction: rtl;
   }
   .price {
-    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-family: 'Inter', 'Inter Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
   .input-base {
-    @apply h-12 w-full rounded-xl border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted/70 transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60;
+    /* text-base (16px) on mobile prevents iOS focus zoom; sm:text-sm restores density. */
+    @apply h-12 w-full border bg-background px-4 text-base text-foreground transition placeholder:text-muted focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm;
+    border-radius: var(--radius-control);
+    border-color: var(--border-strong);
+  }
+  .input-base:focus {
+    border-color: var(--primary-text);
+    --tw-ring-color: color-mix(in srgb, var(--primary-text) 25%, transparent);
   }
   .textarea-base {
-    @apply w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted/70 transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20;
+    @apply w-full border bg-background px-4 py-3 text-base text-foreground transition placeholder:text-muted focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm;
+    border-radius: var(--radius-control);
+    border-color: var(--border-strong);
+  }
+  .textarea-base:focus {
+    border-color: var(--primary-text);
+    --tw-ring-color: color-mix(in srgb, var(--primary-text) 25%, transparent);
+  }
+  /* Invalid state for any field flagged aria-invalid (Field wires this up). */
+  .input-base[aria-invalid='true'],
+  .textarea-base[aria-invalid='true'] {
+    border-color: #dc2626;
+  }
+  .input-base[aria-invalid='true']:focus,
+  .textarea-base[aria-invalid='true']:focus {
+    border-color: #dc2626;
+    --tw-ring-color: rgba(220, 38, 38, 0.25);
+  }
+  .dark .input-base[aria-invalid='true'],
+  .dark .textarea-base[aria-invalid='true'] {
+    border-color: #f87171;
+  }
+  /* Skip link: hidden until keyboard focus. */
+  .skip-link {
+    position: fixed;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 1300;
+    transform: translateY(-300%);
+    border-radius: var(--radius-control);
+    background: var(--primary);
+    color: #fff;
+    padding: 0.75rem 1.25rem;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: var(--shadow-lift);
+    transition: transform 0.15s ease-out;
+  }
+  .skip-link:focus-visible {
+    transform: translateY(0);
+    outline: 2px solid var(--primary-text);
+    outline-offset: 2px;
   }
 }
 
@@ -147,12 +260,86 @@
   }
 }
 
-/* Dark-mode price contrast: #b5122b on #242424 is ~2.4:1; bright variant passes for large/bold prices. */
-.dark .price.text-primary {
-  color: var(--primary-bright);
+/*
+ * Dark-mode red TEXT: `text-primary` is used ~130x for links, icons,
+ * active nav and labels, but #b5122b on dark is 2.28-2.80:1 (fail).
+ * Remap only the text utilities (incl. hover/group-hover/focus variants
+ * and opacity steps) to --primary-text; bg-primary fills stay brand red.
+ */
+.dark .text-primary {
+  color: var(--primary-text);
 }
-.dark .eyebrow {
-  color: var(--primary-bright);
+.dark .text-primary\/80 {
+  color: color-mix(in srgb, var(--primary-text) 80%, transparent);
+}
+.dark .text-primary\/70 {
+  color: color-mix(in srgb, var(--primary-text) 70%, transparent);
+}
+.dark .text-primary\/40 {
+  color: color-mix(in srgb, var(--primary-text) 40%, transparent);
+}
+.dark .text-primary\/35 {
+  color: color-mix(in srgb, var(--primary-text) 35%, transparent);
+}
+.dark .hover\:text-primary:hover,
+.dark .focus\:text-primary:focus,
+.dark .focus-visible\:text-primary:focus-visible,
+.dark .active\:text-primary:active {
+  color: var(--primary-text);
+}
+.dark .group:hover .group-hover\:text-primary {
+  color: var(--primary-text);
+}
+/* Meaningful (non-decorative) primary borders + hard-coded bright-red
+   text in admin previews get the same readable red in dark mode. */
+.dark .border-primary {
+  border-color: var(--primary-text);
+}
+.dark .text-\[\#E52B48\] {
+  color: var(--primary-text);
+}
+/* Placeholder was muted/70 (~3.03:1 in light); full muted passes. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/*
+ * Type floor: nothing below 10px. The 7/8/9px utilities only occur in
+ * scaled-down admin previews; lifting them to 10px keeps them legible.
+ */
+.text-\[7px\],
+.text-\[8px\],
+.text-\[9px\] {
+  font-size: 10px;
+}
+
+/*
+ * Quantity steppers in customer cards are 36x40px. Their files are out of
+ * scope for this pass, so expand the hit area to >=44x44 with a pseudo
+ * element instead of changing layout. Identified by their aria-labels.
+ */
+button[aria-label^='Decrease '],
+button[aria-label^='Increase '] {
+  position: relative;
+}
+button[aria-label^='Decrease ']:not(:disabled)::after,
+button[aria-label^='Increase ']:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: -4px -6px;
+}
+
+/* Hover lift/shadow only where hover is real — on touch it sticks after tap. */
+@media (hover: none) {
+  .hover\:-translate-y-1:hover,
+  .hover\:-translate-y-0\.5:hover,
+  .hover\:scale-105:hover {
+    transform: none;
+  }
+  .hover\:shadow-lift:hover {
+    box-shadow: var(--shadow-soft);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -166,6 +353,16 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  /* Loading spinners must keep spinning (slower), or loading looks frozen. */
+  .animate-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .hover\:-translate-y-1:hover,
+  .hover\:-translate-y-0\.5:hover,
+  .hover\:scale-105:hover {
+    transform: none;
+  }
 }
 
 /* Hide number input spinners */
@@ -176,4 +373,5 @@ input[type='number']::-webkit-inner-spin-button {
 }
 input[type='number'] {
   -moz-appearance: textfield;
+  appearance: textfield;
 }

@@ -44,7 +44,7 @@ export function FloatingCart() {
           </span>
           <span className="min-w-0 flex-1 text-left">
             <span className="block text-sm font-semibold leading-tight">View order</span>
-            <span className="arabic block text-[11px] leading-tight text-white/80" dir="rtl">
+            <span lang="ar" dir="rtl" className="arabic block text-[11px] leading-tight text-white/80">
               عرض الطلب
             </span>
           </span>
@@ -56,7 +56,14 @@ export function FloatingCart() {
     )
   }
 
+  // Empty cart on phone/tablet: no floating button at all, so it never
+  // covers footer links/content. Desktop keeps the round button.
+  if (!isDesktop && cartCount === 0) return null
+
   return (
+    <>
+      {/* Spacer so the desktop round button never covers footer content. */}
+      <div aria-hidden="true" className="hidden h-20 bg-[#171313] lg:block" />
     <button
       type="button"
       onClick={handleClick}
@@ -76,5 +83,6 @@ export function FloatingCart() {
         </span>
       ) : null}
     </button>
+    </>
   )
 }

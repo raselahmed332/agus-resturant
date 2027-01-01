@@ -9,10 +9,12 @@ import { EmptyState } from '../../ui/empty-state'
 import { FoodImage } from '../../ui/food-image'
 import { cn, formatSAR } from '../../../lib/utils'
 import { moveInArray } from './editorUtils'
+import { useConfirm } from '../../ui/confirm'
 
 export function SignatureEditor({ content }) {
   const { updateDraft } = useStore()
   const { toast } = useToast()
+  const confirm = useConfirm()
   const [search, setSearch] = useState('')
   const signature = content.signature
   const selectedIds = signature.foodIds || []
@@ -56,8 +58,14 @@ export function SignatureEditor({ content }) {
     )
   }
 
-  const removeSelected = (foodId) => {
-    update({ foodIds: selectedIds.filter((id) => id !== foodId) })
+  const removeSelected = async (food) => {
+    const ok = await confirm({
+      title: `Remove “${food.nameEn}” from Signature Dishes?`,
+      description: 'The dish stays in the Digital Menu; it just will not be featured here.',
+      confirmLabel: 'Remove dish',
+      destructive: true,
+    })
+    if (ok) update({ foodIds: selectedIds.filter((id) => id !== food.id) })
   }
 
   const moveSelected = (foodId, direction) => {
@@ -176,7 +184,7 @@ export function SignatureEditor({ content }) {
                         aria-label={`Move ${food.nameEn} up`}
                         disabled={index === 0}
                         onClick={() => moveSelected(food.id, -1)}
-                        className="rounded-md p-1 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -185,15 +193,15 @@ export function SignatureEditor({ content }) {
                         aria-label={`Move ${food.nameEn} down`}
                         disabled={index === selected.length - 1}
                         onClick={() => moveSelected(food.id, 1)}
-                        className="rounded-md p-1 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         aria-label={`Remove ${food.nameEn}`}
-                        onClick={() => removeSelected(food.id)}
-                        className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                        onClick={() => removeSelected(food)}
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -231,7 +239,7 @@ export function SignatureEditor({ content }) {
                     disabled={!food.active}
                     onClick={() => toggleFood(food)}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition',
+                      'flex min-h-10 w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition',
                       checked
                         ? 'border-primary/40 bg-primary-soft'
                         : 'border-border bg-surface hover:border-primary/25 hover:bg-card',

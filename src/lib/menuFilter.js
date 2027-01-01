@@ -42,3 +42,31 @@ export function groupMenuFoods({ categories, foods, query = '', activeCategory =
     }))
     .filter((group) => group.foods.length > 0)
 }
+
+// Packages are searchable too (name/description/promo/group names, EN+AR),
+// so a guest searching "gathering" or its Arabic name finds the package,
+// not just dishes. Visibility (active/paused/expired) is still decided by
+// packageVisibility in the card; here we only drop clearly inactive ones.
+export function packageMatchesQuery(pkg, query) {
+  const needle = normalizeSearchText(query)
+  if (!needle) return true
+  if (!pkg) return false
+  const fields = [
+    pkg.nameEn, pkg.nameAr, pkg.descEn, pkg.descAr,
+    pkg.promo?.titleEn, pkg.promo?.titleAr,
+    pkg.promo?.badgeEn, pkg.promo?.badgeAr,
+    pkg.promo?.messageEn, pkg.promo?.messageAr,
+    pkg.highlight?.titleEn, pkg.highlight?.titleAr,
+    ...(pkg.selectionGroups || []).flatMap((group) => [group.nameEn, group.nameAr]),
+  ]
+  return fields.filter(Boolean).some((value) => normalizeSearchText(value).includes(needle))
+}
+
+export function searchPackages(packages, query) {
+  const needle = normalizeSearchText(query)
+  if (!needle) return []
+  return [...(packages || [])]
+    .filter((pkg) => pkg && pkg.active !== false && !pkg.paused)
+    .filter((pkg) => packageMatchesQuery(pkg, needle))
+    .sort((a, b) => (a.order || 0) - (b.order || 0))
+}

@@ -12,9 +12,9 @@ export function AboutPage() {
   return (
     <div>
       <AdminPageHeader
-        eyebrow="Homepage section"
+        eyebrow="Website content"
         title="About AGUS"
-        description="Edit the bilingual restaurant story, image and call to action. Changes are saved to the draft until published."
+        description="The one home for the About section: bilingual story, image and call to action. Changes save automatically to the About draft until you publish. Show or hide the section from Homepage Management."
         backTo="/admin/homepage"
         actions={
           <Badge variant="default">

@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
-import { PackageSnapshotDetails } from './OrderBits'
+import { OrderCode, OrderNote, OrderTableNumber, PackageSnapshotDetails } from './OrderBits'
 import { ArrowLeft, Clock3, History, ShieldCheck } from 'lucide-react'
 import { useStore } from '../../store/AppStore'
 import { usePageMeta } from '../../lib/usePageMeta'
@@ -44,7 +44,7 @@ export function OrderDetailsPage() {
         <div className="site-container py-8 md:py-10">
           <Link
             to="/history"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-primary"
+            className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-medium text-muted transition hover:text-primary focus-ring"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Order History
@@ -53,23 +53,29 @@ export function OrderDetailsPage() {
             <div>
               <p className="eyebrow">Confirmed order</p>
               <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">Order Details</h1>
-              <p className="arabic mt-1 text-right text-lg font-semibold text-foreground/60">تفاصيل الطلب</p>
+              <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-lg font-semibold text-foreground/60">تفاصيل الطلب</p>
             </div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs text-muted">
-              <Clock3 className="h-3.5 w-3.5 text-primary" />
-              {dt.date} · {dt.time}
+            <div className="flex flex-wrap items-center gap-2">
+              <OrderCode order={order} />
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs text-muted">
+                <Clock3 className="h-3.5 w-3.5 text-primary" />
+                {dt.date} · {dt.time}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       <section className="site-container max-w-3xl py-8 md:py-10">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+        <OrderTableNumber order={order} />
+        <OrderNote order={order} />
+        <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
           <ul className="divide-y divide-border">
-            {order.items.map((item) => (
-              <li key={item.foodId} className="flex gap-4 px-5 py-4 sm:px-6">
+            {order.items.map((item, index) => (
+              <li key={`${item.foodId}-${index}`} className="flex gap-4 px-5 py-4 sm:px-6">
                 <FoodImage
                   src={item.image}
+                  sizes="96px"
                   alt={item.nameEn}
                   className="h-20 w-20 shrink-0 rounded-xl object-cover"
                   iconClassName="h-6 w-6"
@@ -78,7 +84,11 @@ export function OrderDetailsPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">{item.nameEn}</p>
-                      <p className="arabic text-right text-sm text-muted">{item.nameAr}</p>
+                      {item.nameAr ? (
+                      <p lang="ar" dir="rtl" className="arabic text-right text-base text-muted">
+                        {item.nameAr}
+                      </p>
+                    ) : null}
                       <p className="mt-1 text-xs text-muted">
                         {formatSAR(item.price)} × {item.qty}
                       </p>
@@ -100,13 +110,13 @@ export function OrderDetailsPage() {
             <div className="flex gap-2">
               <Link
                 to="/history"
-                className="inline-flex h-10 items-center rounded-xl border border-border px-4 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:text-primary"
+                className="inline-flex h-11 min-h-11 items-center rounded-xl border border-border px-4 text-[13px] font-semibold text-foreground transition hover:border-primary/40 hover:text-primary focus-ring"
               >
                 Back
               </Link>
               <Link
                 to={`/order/${order.id}`}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary-hover"
+                className="inline-flex h-11 min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-semibold text-white transition hover:bg-primary-hover focus-ring"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Show to Waiter

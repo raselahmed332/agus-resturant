@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Field, Input, Textarea } from '../../ui/input'
 import { ImageField } from '../../ui/image-field'
 import { AdminNote } from '../common'
+import { validateLink } from './editorUtils'
 
 export function AboutEditor({ content }) {
   const { updateDraft } = useStore()
@@ -93,8 +94,14 @@ export function AboutEditor({ content }) {
                 />
               </Field>
             </div>
-            <Field label="Button destination" hint="Use an internal path such as /menu, or a full https:// URL.">
+            <Field
+              label="Button destination"
+              htmlFor="about-button-link"
+              error={validateLink(about.buttonLink) || undefined}
+              hint="Use an internal path such as /menu, or a full https:// URL."
+            >
               <Input
+                id="about-button-link"
                 value={about.buttonLink}
                 onChange={(event) => update({ buttonLink: event.target.value })}
                 placeholder="/menu"
@@ -127,7 +134,7 @@ export function AboutEditor({ content }) {
               <h3 className="mt-1.5 font-display text-xl font-semibold leading-tight">{about.headingEn}</h3>
               <p className="arabic mt-1 text-right text-sm font-semibold text-muted">{about.headingAr}</p>
               <p className="mt-2 line-clamp-3 text-[11px] leading-5 text-muted">{about.descriptionEn}</p>
-              <span className="mt-3 inline-flex h-8 items-center rounded-lg bg-primary px-3 text-[10px] font-semibold text-white">
+              <span className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-primary px-3 text-[10px] font-semibold text-white">
                 {about.buttonTextEn}
               </span>
             </div>

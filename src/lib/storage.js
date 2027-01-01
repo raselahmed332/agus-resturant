@@ -9,6 +9,7 @@ export const KEYS = {
   cart: `${PREFIX}cart`,
   orders: `${PREFIX}orders`,
   tableNumber: `${PREFIX}table-number`,
+  orderNote: `${PREFIX}order-note`,
   theme: `${PREFIX}theme`,
   session: `${PREFIX}session`,
   meta: `${PREFIX}meta`,

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ExternalLink, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useStore } from '../../../store/AppStore'
 import { useToast } from '../../ui/toast'
+import { useConfirm } from '../../ui/confirm'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card'
 import { Field, Input, Textarea } from '../../ui/input'
 import { Button } from '../../ui/button'
@@ -10,11 +11,12 @@ import { Dialog } from '../../ui/dialog'
 import { Switch } from '../../ui/switch'
 import { Badge } from '../../ui/badge'
 import { AdminNote } from '../common'
-import { moveInArray } from './editorUtils'
+import { moveInArray, toastTouchedPages, useDirtyDialogClose, validateOptionalUrl } from './editorUtils'
 
 export function BranchesEditor({ content }) {
   const { updateDraft } = useStore()
   const { toast } = useToast()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const section = content.branches
@@ -33,7 +35,7 @@ export function BranchesEditor({ content }) {
   }
 
   const updateBranch = (id, patch, label) => {
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         draft.branchesList = draft.branchesList.map((branch) =>
           branch.id === id ? { ...branch, ...patch } : branch,
@@ -41,6 +43,7 @@ export function BranchesEditor({ content }) {
       },
       { type: 'branch', label: label || 'Branch details' },
     )
+    toastTouchedPages(toast, touched, ['branches'])
   }
 
   const includeBranch = (id) => {
@@ -48,8 +51,14 @@ export function BranchesEditor({ content }) {
     toast({ type: 'success', title: 'Branch added to section', description: 'Publish to update the homepage.' })
   }
 
-  const removeBranch = (id) => {
-    updateSection({ branchIds: includedIds.filter((item) => item !== id) })
+  const removeBranch = async (branch) => {
+    const ok = await confirm({
+      title: `Remove “${branch.nameEn}” from this section?`,
+      description: 'The branch record stays in Branch Management; it just will not show in this homepage section.',
+      confirmLabel: 'Remove from section',
+      destructive: true,
+    })
+    if (ok) updateSection({ branchIds: includedIds.filter((item) => item !== branch.id) })
   }
 
   const moveBranch = (id, direction) => {
@@ -161,7 +170,7 @@ export function BranchesEditor({ content }) {
                       aria-label="Move branch up"
                       disabled={index === 0}
                       onClick={() => moveBranch(branch.id, -1)}
-                      className="rounded-md p-1 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -170,7 +179,7 @@ export function BranchesEditor({ content }) {
                       aria-label="Move branch down"
                       disabled={index === included.length - 1}
                       onClick={() => moveBranch(branch.id, 1)}
-                      className="rounded-md p-1 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -178,15 +187,15 @@ export function BranchesEditor({ content }) {
                       type="button"
                       aria-label="Edit branch details"
                       onClick={() => openEdit(branch)}
-                      className="rounded-md p-1 text-muted hover:bg-card hover:text-primary"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-primary"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       aria-label="Remove branch from section"
-                      onClick={() => removeBranch(branch.id)}
-                      className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                      onClick={() => removeBranch(branch)}
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -223,7 +232,7 @@ export function BranchesEditor({ content }) {
                     <p className="truncate text-xs font-semibold">{branch.nameEn}</p>
                     <p className="text-[10px] text-muted">{branch.addressEn}</p>
                   </div>
-                  <Button size="sm" variant="secondary" onClick={() => includeBranch(branch.id)}>
+                  <Button size="sm" variant="secondary" className="min-h-10" onClick={() => includeBranch(branch.id)}>
                     <Plus className="h-3.5 w-3.5" />
                     Add
                   </Button>
@@ -238,7 +247,7 @@ export function BranchesEditor({ content }) {
             <div className="mt-4 rounded-xl border border-border bg-surface px-3.5 py-3">
               <p className="text-[11px] leading-5 text-muted">
                 Need to add or delete a branch, or edit its map marker?{' '}
-                <Link to="/admin/branches" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                <Link to="/admin/branches" className="inline-flex min-h-10 items-center gap-1 font-semibold text-primary hover:underline">
                   Open Branch Management
                   <ExternalLink className="h-3 w-3" />
                 </Link>
@@ -276,12 +285,20 @@ const emptyBranch = {
 function BranchQuickEditDialog({ open, onOpenChange, branch, onSave }) {
   const [form, setForm] = useState(emptyBranch)
   const [errors, setErrors] = useState({})
+  const initialRef = useRef('')
 
   useEffect(() => {
     if (!open) return
-    setForm(branch ? { ...branch } : emptyBranch)
+    const initial = branch ? { ...branch } : emptyBranch
+    setForm(initial)
+    initialRef.current = JSON.stringify(initial)
     setErrors({})
   }, [open, branch])
+
+  const guardedClose = useDirtyDialogClose(
+    onOpenChange,
+    open && JSON.stringify(form) !== initialRef.current,
+  )
 
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }))
   const coords = `${Number(form.lat) || 0},${Number(form.lng) || 0}`
@@ -297,6 +314,8 @@ function BranchQuickEditDialog({ open, onOpenChange, branch, onSave }) {
     const nextErrors = {}
     if (!form.nameEn.trim()) nextErrors.nameEn = 'English branch name is required.'
     if (!form.phone.trim()) nextErrors.phone = 'Contact number is required.'
+    if (validateOptionalUrl(form.mapEmbed)) nextErrors.mapEmbed = validateOptionalUrl(form.mapEmbed)
+    if (validateOptionalUrl(form.directionsUrl)) nextErrors.directionsUrl = validateOptionalUrl(form.directionsUrl)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     onSave({ ...form, nameEn: form.nameEn.trim() })
@@ -305,16 +324,16 @@ function BranchQuickEditDialog({ open, onOpenChange, branch, onSave }) {
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={guardedClose}
       title="Branch details"
       description="These fields update the shared branch record used across the website."
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" className="min-h-10" onClick={() => guardedClose(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>Save branch</Button>
+          <Button className="min-h-10" onClick={submit}>Save branch</Button>
         </>
       }
     >
@@ -379,13 +398,13 @@ function BranchQuickEditDialog({ open, onOpenChange, branch, onSave }) {
             />
           </Field>
         </div>
-        <Field label="Google Maps embed URL" hint="Use an https:// map embed URL. Sample coordinates are not verified addresses.">
+        <Field label="Google Maps embed URL" error={errors.mapEmbed} hint="Use an https:// map embed URL. Sample coordinates are not verified addresses.">
           <Input value={form.mapEmbed} onChange={(event) => set({ mapEmbed: event.target.value })} />
         </Field>
-        <Field label="Get Directions URL">
+        <Field label="Get Directions URL" error={errors.directionsUrl}>
           <Input value={form.directionsUrl} onChange={(event) => set({ directionsUrl: event.target.value })} />
         </Field>
-        <Button type="button" variant="secondary" size="sm" onClick={generateMap}>
+        <Button type="button" variant="secondary" size="sm" className="min-h-10" onClick={generateMap}>
           Regenerate map links from coordinates
         </Button>
         <AdminNote>

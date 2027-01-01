@@ -186,7 +186,7 @@ export function Dialog({
                 data-close
                 aria-label="Close"
                 onClick={() => onOpenChange?.(false)}
-                className="rounded-lg p-1.5 text-muted transition hover:bg-surface hover:text-foreground focus-ring"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-surface hover:text-foreground focus-ring"
               >
                 <X className="h-5 w-5" />
               </button>

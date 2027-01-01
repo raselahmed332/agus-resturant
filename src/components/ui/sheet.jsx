@@ -50,7 +50,7 @@ export function Sheet({ open, onOpenChange, side = 'right', children, className,
             data-close
             aria-label="Close"
             onClick={() => onOpenChange?.(false)}
-            className="rounded-lg p-2 text-muted transition hover:bg-surface hover:text-foreground focus-ring"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-surface hover:text-foreground focus-ring"
           >
             <X className="h-5 w-5" />
           </button>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ImagePlus, Loader2, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { Button } from './button'
 import { Label } from './input'
@@ -15,6 +15,8 @@ export function ImageField({
   className,
 }) {
   const inputRef = useRef(null)
+  const inputId = useId()
+  const hintId = useId()
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
 
@@ -38,7 +40,7 @@ export function ImageField({
 
   return (
     <div className={cn('w-full', className)}>
-      {label ? <Label>{label}</Label> : null}
+      {label ? <Label htmlFor={inputId}>{label}</Label> : null}
       <div className="rounded-xl border border-border bg-surface p-2">
         <div className={cn('relative overflow-hidden rounded-lg bg-card', aspect)}>
           {value ? (
@@ -73,9 +75,22 @@ export function ImageField({
             </Button>
           ) : null}
         </div>
-        <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          aria-label={label ? `${label} — choose image file` : 'Choose image file'}
+          aria-describedby={hint ? hintId : undefined}
+          onChange={handleFile}
+        />
       </div>
-      {hint ? <p className="mt-1.5 text-xs text-muted">{hint}</p> : null}
+      {hint ? (
+        <p id={hintId} className="mt-1.5 text-xs text-muted">
+          {hint}
+        </p>
+      ) : null}
     </div>
   )
 }

@@ -6,11 +6,9 @@ import { Button } from '../../ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card'
 import { Field, Input, Select } from '../../ui/input'
 import { Switch } from '../../ui/switch'
-import { ImageField } from '../../ui/image-field'
-import { AdminNote } from '../common'
-import { DEFAULT_LOGO } from '../../../data/seed'
+import { AdminNote, LogoSettingsNote } from '../common'
 import { uid } from '../../../lib/utils'
-import { moveInArray, setGlobalLogo } from './editorUtils'
+import { moveInArray, validateLink, validateOptionalUrl } from './editorUtils'
 
 const socialPlatforms = ['Instagram', 'X', 'Facebook', 'TikTok']
 
@@ -26,7 +24,6 @@ export function FooterEditor({ content }) {
     updateDraft(
       (draft) => {
         draft.footer = { ...draft.footer, ...patch }
-        if (patch.logo !== undefined) setGlobalLogo(draft, patch.logo)
       },
       { type: 'homepage', label: 'Footer section' },
     )
@@ -138,18 +135,11 @@ export function FooterEditor({ content }) {
               Brand & tagline
             </CardTitle>
             <CardDescription>
-              The footer logo is shared with the header and the rest of the website.
+              The footer logo is shared with the header and the rest of the website, and is edited only in Website Settings.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <ImageField
-              label="Logo asset"
-              value={footer.logo}
-              onChange={(value) => update({ logo: value })}
-              defaultValue={DEFAULT_LOGO}
-              aspect="aspect-[3/1]"
-              hint="Uploading a replacement updates the logo across the website. Keep the exact original AGUS lettering."
-            />
+            <LogoSettingsNote logo={footer.logo} where="in the footer editor" />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="English tagline">
                 <Input value={footer.taglineEn} onChange={(event) => update({ taglineEn: event.target.value })} />
@@ -192,7 +182,7 @@ export function FooterEditor({ content }) {
               <CardTitle className="text-lg">Quick links</CardTitle>
               <CardDescription>Navigation shown in the footer's first column.</CardDescription>
             </div>
-            <Button size="sm" variant="secondary" onClick={addQuickLink}>
+            <Button size="sm" variant="secondary" className="min-h-10" onClick={addQuickLink}>
               <Plus className="h-3.5 w-3.5" />
               Add link
             </Button>
@@ -219,7 +209,7 @@ export function FooterEditor({ content }) {
                     aria-label={`Quick link Arabic label ${index + 1}`}
                   />
                 </Field>
-                <Field label="Destination">
+                <Field label="Destination" error={validateLink(link.href) || undefined}>
                   <Input
                     value={link.href}
                     onChange={(event) => updateQuickLink(link.id, { href: event.target.value })}
@@ -237,7 +227,7 @@ export function FooterEditor({ content }) {
                     aria-label={`Move ${link.labelEn} up`}
                     disabled={index === 0}
                     onClick={() => moveQuickLink(link.id, -1)}
-                    className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                   >
                     <ArrowUp className="h-4 w-4" />
                   </button>
@@ -246,7 +236,7 @@ export function FooterEditor({ content }) {
                     aria-label={`Move ${link.labelEn} down`}
                     disabled={index === quickLinks.length - 1}
                     onClick={() => moveQuickLink(link.id, 1)}
-                    className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                   >
                     <ArrowDown className="h-4 w-4" />
                   </button>
@@ -254,7 +244,7 @@ export function FooterEditor({ content }) {
                     type="button"
                     aria-label={`Delete ${link.labelEn}`}
                     onClick={() => removeQuickLink(link)}
-                    className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -272,7 +262,7 @@ export function FooterEditor({ content }) {
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Contact details</CardTitle>
-            <CardDescription>Shown in the footer contact column.</CardDescription>
+            <CardDescription>Shown in the footer contact column — this is the contact customers see. Website Settings keeps a separate site-level copy.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -317,7 +307,7 @@ export function FooterEditor({ content }) {
               <CardTitle className="text-lg">Social profiles</CardTitle>
               <CardDescription>Icon buttons displayed at the end of the footer.</CardDescription>
             </div>
-            <Button size="sm" variant="secondary" onClick={addSocial}>
+            <Button size="sm" variant="secondary" className="min-h-10" onClick={addSocial}>
               <Plus className="h-3.5 w-3.5" />
               Add social
             </Button>
@@ -346,7 +336,7 @@ export function FooterEditor({ content }) {
                     ))}
                   </Select>
                 </Field>
-                <Field label="Profile URL">
+                <Field label="Profile URL" error={validateOptionalUrl(social.href) || undefined}>
                   <Input
                     value={social.href}
                     onChange={(event) => updateSocial(social.id, { href: event.target.value })}
@@ -365,7 +355,7 @@ export function FooterEditor({ content }) {
                     type="button"
                     aria-label={`Delete ${social.label}`}
                     onClick={() => removeSocial(social)}
-                    className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

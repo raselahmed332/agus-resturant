@@ -39,6 +39,7 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
         <div className="relative aspect-[4/3] overflow-hidden bg-surface">
           <FoodImage
             src={pkg.image}
+            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
             alt={pkg.nameEn}
             className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
             iconClassName="h-10 w-10"
@@ -48,6 +49,11 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
               <Sparkles className="h-3 w-3" />
               {pkg.promo.badgeEn}
+              {pkg.promo.badgeAr ? (
+                <span lang="ar" dir="rtl" className="arabic normal-case tracking-normal">
+                  {pkg.promo.badgeAr}
+                </span>
+              ) : null}
             </span>
           ) : null}
           {!visibility.orderable ? (
@@ -63,15 +69,15 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="grid grid-cols-2 gap-3">
           <h3 className="text-pretty text-[15px] font-semibold leading-snug text-foreground">{pkg.nameEn}</h3>
-          <h3 className="arabic text-pretty text-right text-[15px] font-semibold leading-snug text-foreground" dir="rtl">
+          <h3 lang="ar" dir="rtl" className="arabic text-pretty text-right text-base font-semibold leading-snug text-foreground">
             {pkg.nameAr}
           </h3>
         </div>
 
         {display.description && (pkg.descEn || pkg.descAr) ? (
           <div className="mt-2 grid grid-cols-2 gap-3">
-            <p className="line-clamp-3 text-[11.5px] leading-5 text-muted">{pkg.descEn}</p>
-            <p className="arabic line-clamp-3 text-right text-[11.5px] leading-5 text-muted" dir="rtl">
+            <p className="line-clamp-3 text-[13px] leading-5 text-muted">{pkg.descEn}</p>
+            <p lang="ar" dir="rtl" className="arabic line-clamp-3 text-right text-[13px] leading-5 text-muted">
               {pkg.descAr}
             </p>
           </div>
@@ -81,12 +87,12 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
           <p className="mt-3 rounded-xl bg-primary-soft px-3 py-2 text-xs font-medium leading-5 text-foreground">
             {pkg.promo.messageEn}
             {pkg.promo.messageAr ? (
-              <span className="arabic block text-right" dir="rtl">{pkg.promo.messageAr}</span>
+              <span lang="ar" dir="rtl" className="arabic block text-right">{pkg.promo.messageAr}</span>
             ) : null}
           </p>
         ) : null}
 
-        <ul className="mt-3 space-y-1.5 text-xs leading-5 text-muted">
+        <ul className="mb-4 mt-3 space-y-1.5 text-xs leading-5 text-muted">
           {display.included && included.length ? (
             <li className="flex gap-1.5">
               <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
@@ -128,7 +134,7 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
           ) : null}
         </ul>
 
-        <div className="mt-4 flex items-end justify-between gap-3 border-t border-border/70 pt-4">
+        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
           {display.price ? (
             <span className="price text-[22px] font-bold leading-none text-primary">{formatSAR(pkg.price)}</span>
           ) : (
@@ -137,13 +143,14 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
           <Link
             to={`/package/${pkg.id}`}
             className={cn(
-              'inline-flex h-10 items-center justify-center rounded-xl px-4 text-xs font-semibold transition focus-ring',
+              'inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition focus-ring',
               visibility.orderable
                 ? 'bg-primary text-white hover:bg-primary-hover'
-                : 'border border-border bg-surface text-foreground hover:border-primary/40',
+                : 'border border-border bg-surface text-muted hover:border-primary/30 hover:text-foreground',
             )}
           >
-            View Package &amp; Select Items
+            View Package
+            <span lang="ar" dir="rtl" className="arabic text-xs opacity-80">عرض الباقة</span>
           </Link>
         </div>
       </div>

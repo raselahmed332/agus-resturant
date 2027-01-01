@@ -26,7 +26,7 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
           <h2 className="mt-2 font-display text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
             Promotion Highlights
           </h2>
-          <p className="arabic mt-1 text-right text-xl font-semibold text-foreground/70" dir="rtl">
+          <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-xl font-semibold text-foreground/70">
             أبرز العروض
           </p>
         </div>
@@ -35,7 +35,7 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
       <div
         className={cn(
           layout === 'grid'
-            ? 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3'
+            ? 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3'
             : 'scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0',
         )}
       >
@@ -65,7 +65,7 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
               )}
             >
               <div className="relative aspect-[16/8] overflow-hidden bg-surface">
-                <FoodImage src={image} alt={titleEn} className="h-full w-full object-cover" iconClassName="h-10 w-10" />
+                <FoodImage src={image} sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw" alt={titleEn} className="h-full w-full object-cover" iconClassName="h-10 w-10" />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
                 {pkg.promo.badgeEn ? (
                   <span className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -83,16 +83,26 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="font-display text-xl font-semibold leading-snug text-foreground">{titleEn}</h3>
-                    <p className="arabic text-right text-base font-semibold text-foreground/70" dir="rtl">
+                    <p lang="ar" dir="rtl" className="arabic text-right text-base font-semibold text-foreground/70">
                       {titleAr}
                     </p>
                   </div>
                   <span className="price shrink-0 text-xl font-bold text-primary">{formatSAR(pkg.price)}</span>
                 </div>
                 {descEn ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{descEn}</p> : null}
+                {(custom?.descAr || pkg.highlight.descAr || pkg.descAr) ? (
+                  <p lang="ar" dir="rtl" className="arabic mt-1 line-clamp-2 text-right text-sm leading-6 text-muted">
+                    {custom?.descAr || pkg.highlight.descAr || pkg.descAr}
+                  </p>
+                ) : null}
                 {messageEn ? (
                   <p className="mt-3 rounded-xl bg-primary-soft px-3 py-2 text-xs font-medium leading-5 text-foreground">
                     {messageEn}
+                    {(custom?.messageAr || pkg.highlight.messageAr || pkg.promo.messageAr) ? (
+                      <span lang="ar" dir="rtl" className="arabic block text-right">
+                        {custom?.messageAr || pkg.highlight.messageAr || pkg.promo.messageAr}
+                      </span>
+                    ) : null}
                   </p>
                 ) : null}
                 {freeNames.length || offerText ? (
@@ -106,9 +116,17 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
                 ) : null}
                 <Link
                   to={`/package/${pkg.id}`}
-                  className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-primary-hover focus-ring"
+                  className={cn(
+                    'mt-4 inline-flex h-11 min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition focus-ring',
+                    visibility.orderable
+                      ? 'bg-primary text-white hover:bg-primary-hover'
+                      : 'border border-border bg-surface text-muted hover:border-primary/30 hover:text-foreground',
+                  )}
                 >
-                  View Package &amp; Select Items
+                  {visibility.orderable ? 'View Package' : visibility.expired ? 'View (Expired)' : 'View Package'}
+                  <span lang="ar" dir="rtl" className="arabic text-xs opacity-80">
+                    عرض الباقة
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>

@@ -44,3 +44,15 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </React.StrictMode>,
 )
+
+// PWA offline shell (production only). BASE_URL carries the GitHub Pages
+// sub-path (/agus-resturant/) so the worker scope matches the deployment.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+      .catch(() => {
+        /* offline shell is an enhancement; the app works without it */
+      })
+  })
+}

@@ -52,7 +52,7 @@ export function BranchCard({ branch, className }) {
               <MapPin className="h-5 w-5" />
             </span>
             <span className="text-xs font-semibold text-foreground">Tap to load map</span>
-            <span className="arabic text-[11px] text-muted" dir="rtl">اضغط لتحميل الخريطة</span>
+            <span lang="ar" dir="rtl" className="arabic text-[11px] text-muted">اضغط لتحميل الخريطة</span>
           </button>
         )}
         <div className="pointer-events-none absolute left-3 top-3">
@@ -66,20 +66,32 @@ export function BranchCard({ branch, className }) {
       <div className="flex flex-1 flex-col p-5">
         <div className="grid grid-cols-2 gap-3">
           <h3 className="text-pretty text-base font-semibold leading-snug text-foreground">{branch.nameEn}</h3>
-          <h3 className="arabic text-right text-base font-semibold leading-snug text-foreground" dir="rtl">
+          <h3 lang="ar" dir="rtl" className="arabic text-right text-base font-semibold leading-snug text-foreground">
             {branch.nameAr}
           </h3>
         </div>
-        <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted">{branch.addressEn}</p>
+        <p className="mt-2 line-clamp-2 text-[13px] leading-5 text-muted">{branch.addressEn}</p>
+        {branch.addressAr ? (
+          <p lang="ar" dir="rtl" className="arabic mt-1 line-clamp-2 text-right text-[13px] leading-6 text-muted">
+            {branch.addressAr}
+          </p>
+        ) : null}
 
         <div className="mt-4 space-y-2.5 border-t border-border/70 pt-4 text-sm">
           <p className="flex items-start gap-2.5 text-muted">
             <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-            <span>{branch.hoursEn}</span>
+            <span>
+              {branch.hoursEn}
+              {branch.hoursAr ? (
+                <span lang="ar" dir="rtl" className="arabic block text-right text-[13px] leading-6">
+                  {branch.hoursAr}
+                </span>
+              ) : null}
+            </span>
           </p>
           <a
             href={`tel:${tel}`}
-            className="flex items-start gap-2.5 text-muted transition hover:text-primary"
+            className="flex min-h-11 items-center gap-2.5 text-muted transition hover:text-primary focus-ring"
           >
             <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
             <span dir="ltr">{branch.phone}</span>
@@ -91,21 +103,23 @@ export function BranchCard({ branch, className }) {
             href={directions}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary-hover"
+            className="inline-flex h-11 min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-semibold text-white transition hover:bg-primary-hover focus-ring"
           >
             <Navigation className="h-3.5 w-3.5" />
             Get Directions
+            <span lang="ar" dir="rtl" className="arabic text-xs opacity-80">الاتجاهات</span>
           </a>
           <a
             href={`tel:${tel}`}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border px-4 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:text-primary"
+            className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-4 text-[13px] font-semibold text-foreground transition hover:border-primary/40 hover:text-primary focus-ring"
           >
             <Phone className="h-3.5 w-3.5" />
             Call
+            <span lang="ar" dir="rtl" className="arabic text-xs text-muted">اتصال</span>
           </a>
         </div>
         <p className="mt-3 text-[10px] leading-4 text-muted/70">
-          Demo branch data · map location is a sample coordinate, not a verified address.
+          Map location is approximate — please call the branch to confirm.
         </p>
       </div>
     </article>

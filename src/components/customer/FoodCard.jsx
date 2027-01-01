@@ -7,9 +7,10 @@ import { FoodImage } from '../ui/food-image'
 import { ImageZoomDialog } from '../ui/image-zoom'
 import { PlateCutleryIcon } from '../ui/plate-cutlery-icon'
 import { cn, formatSAR } from '../../lib/utils'
+import { showUndoToast } from './common'
 
 export function FoodCard({ food, className, showCategory = false, categoryName }) {
-  const { addToCart, cart, setCartQty } = useStore()
+  const { addToCart, cart, setCartQty, setCartItems } = useStore()
   const cartQty = cart.find((item) => item.foodId === food.id && item.kind !== 'package')?.qty || 0
   const { toast } = useToast()
   const [justAdded, setJustAdded] = useState(false)
@@ -46,6 +47,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
           >
             <FoodImage
               src={food.image}
+              sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
               alt={food.nameEn}
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
               iconClassName="h-10 w-10"
@@ -87,16 +89,16 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
               {food.nameEn}
             </h3>
           </div>
-          <div className="min-w-0 text-right" dir="rtl">
-            <h3 className="arabic text-pretty text-[15px] font-semibold leading-snug text-foreground">
+          <div lang="ar" dir="rtl" className="min-w-0 text-right">
+            <h3 lang="ar" dir="rtl" className="arabic text-pretty text-base font-semibold leading-snug text-foreground">
               {food.nameAr}
             </h3>
           </div>
         </div>
 
         <div className="mt-2 grid grid-cols-2 gap-3">
-          <p className="line-clamp-3 text-[11.5px] leading-5 text-muted">{food.descEn}</p>
-          <p className="arabic line-clamp-3 text-right text-[11.5px] leading-5 text-muted" dir="rtl">
+          <p className="line-clamp-3 text-[13px] leading-5 text-muted">{food.descEn}</p>
+          <p lang="ar" dir="rtl" className="arabic line-clamp-3 text-right text-[13px] leading-5 text-muted">
             {food.descAr}
           </p>
         </div>
@@ -107,7 +109,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
               <Flame className="h-3 w-3 text-primary/70" />
               {food.calories} Cal
             </span>
-            <span className="arabic" dir="rtl">
+            <span lang="ar" dir="rtl" className="arabic">
               {food.calories} سعرة حرارية
             </span>
           </div>
@@ -116,13 +118,14 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
         <div aria-hidden="true" className="min-h-4 flex-1" />
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
           <span className="price text-[22px] font-bold leading-none text-primary">{formatSAR(food.price)}</span>
+          {food.available && cartQty >= 99 ? (<span role="status" className="text-[11px] font-medium text-muted">Maximum 99 reached</span>) : null}
           {food.available && cartQty > 0 ? (
-            <div className="inline-flex h-10 items-center rounded-xl bg-primary text-white" aria-label={`${food.nameEn} quantity in order`}>
-              <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty - 1)} className="flex h-10 w-9 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
+            <div className="inline-flex h-11 items-center rounded-xl bg-primary text-white" aria-label={`${food.nameEn} quantity in order`}>
+              <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => { if (cartQty <= 1) { const snapshot = cart; setCartQty(food.id, 0); showUndoToast(`${food.nameEn} removed from your order`, () => setCartItems(snapshot)) } else setCartQty(food.id, cartQty - 1) }} className="flex h-11 w-11 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
                 <Minus className="h-4 w-4" />
               </button>
               <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
-              <button type="button" aria-label={`Increase ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-10 w-9 items-center justify-center rounded-r-xl transition hover:bg-primary-hover focus-ring">
+              <button type="button" aria-label={`Increase ${food.nameEn} quantity`} disabled={cartQty >= 99} title={cartQty >= 99 ? 'Maximum 99 reached' : undefined} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-11 w-11 items-center justify-center rounded-r-xl transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 focus-ring">
                 <Plus className="h-4 w-4" />
               </button>
             </div>
@@ -132,7 +135,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
             disabled={!food.available}
             onClick={handleAdd}
             className={cn(
-              'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition focus-ring',
+              'inline-flex h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition focus-ring',
               food.available
                 ? justAdded
                   ? 'bg-emerald-600 text-white'
@@ -177,7 +180,7 @@ export function FoodCardSkeleton() {
 }
 
 export function AddToOrderButton({ food, className }) {
-  const { addToCart, cart, setCartQty } = useStore()
+  const { addToCart, cart, setCartQty, setCartItems } = useStore()
   const cartQty = cart.find((item) => item.foodId === food.id && item.kind !== 'package')?.qty || 0
   const { toast } = useToast()
   if (!food.available) {
@@ -185,7 +188,7 @@ export function AddToOrderButton({ food, className }) {
       <button
         type="button"
         disabled
-        className={cn('inline-flex h-10 items-center rounded-xl bg-surface px-4 text-xs font-semibold text-muted', className)}
+        className={cn('inline-flex h-11 items-center rounded-xl bg-surface px-4 text-sm font-semibold text-muted', className)}
       >
         <PlateCutleryIcon className="mr-1.5 h-3.5 w-3.5" />
         Unavailable
@@ -194,12 +197,12 @@ export function AddToOrderButton({ food, className }) {
   }
   if (cartQty > 0) {
     return (
-      <div className={cn('inline-flex h-10 items-center rounded-xl bg-primary text-white', className)} aria-label={`${food.nameEn} quantity in order`}>
-        <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty - 1)} className="flex h-10 w-9 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
+      <div className={cn('inline-flex h-11 items-center rounded-xl bg-primary text-white', className)} aria-label={`${food.nameEn} quantity in order`}>
+        <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => { if (cartQty <= 1) { const snapshot = cart; setCartQty(food.id, 0); showUndoToast(`${food.nameEn} removed from your order`, () => setCartItems(snapshot)) } else setCartQty(food.id, cartQty - 1) }} className="flex h-11 w-11 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
           <Minus className="h-4 w-4" />
         </button>
         <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
-        <button type="button" aria-label={`Increase ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-10 w-9 items-center justify-center rounded-r-xl transition hover:bg-primary-hover focus-ring">
+        <button type="button" aria-label={`Increase ${food.nameEn} quantity`} disabled={cartQty >= 99} title={cartQty >= 99 ? 'Maximum 99 reached' : undefined} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-11 w-11 items-center justify-center rounded-r-xl transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 focus-ring">
           <Plus className="h-4 w-4" />
         </button>
       </div>
@@ -213,7 +216,7 @@ export function AddToOrderButton({ food, className }) {
         toast({ type: 'success', title: 'Added to your order', description: food.nameEn })
       }}
       className={cn(
-        'inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary-hover',
+        'inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-white transition hover:bg-primary-hover',
         className,
       )}
     >

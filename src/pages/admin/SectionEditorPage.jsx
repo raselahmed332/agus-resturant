@@ -18,7 +18,7 @@ const editors = {
   header: {
     Component: HeaderEditor,
     title: 'Header & Navigation',
-    description: 'Control the shared logo, navigation labels and header utilities.',
+    description: 'Navigation labels and header utilities. The shared logo is edited in Website Settings.',
   },
   hero: {
     Component: HeroEditor,
@@ -43,7 +43,7 @@ const editors = {
   footer: {
     Component: FooterEditor,
     title: 'Footer',
-    description: 'Edit the footer logo, tagline, quick links, contact details and social profiles.',
+    description: 'Footer tagline, quick links, contact details and social profiles. The logo is edited in Website Settings.',
   },
   cta: {
     Component: CtaEditor,

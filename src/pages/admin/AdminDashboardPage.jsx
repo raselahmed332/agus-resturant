@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowUpRight,
@@ -31,6 +31,7 @@ import { Card } from '../../components/ui/card'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { formatDateTime, timeAgo } from '../../lib/utils'
+import { PublishConfirmDialog } from '../../components/admin/common'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 
 const activityIcons = {
@@ -46,6 +47,7 @@ export function AdminDashboardPage() {
   const { working, meta, session, publish, pageStatuses, publishHistory } = useStore()
   const { toast } = useToast()
   const isMobileChart = useMediaQuery('(max-width: 639px)')
+  const [publishing, setPublishing] = useState(null)
   usePageMeta('Admin Dashboard — AGUS Restaurant')
 
   const stats = useMemo(() => {
@@ -132,7 +134,32 @@ export function AdminDashboardPage() {
           </div>
           <Badge variant="default">{pageStatuses.filter((item) => item.pending).length} pending</Badge>
         </div>
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 space-y-2.5 sm:hidden">
+          {pageStatuses.map((status) => (
+            <div key={status.pageId} className="rounded-xl border border-border bg-surface p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <Link to={status.href} className="inline-flex min-h-10 items-center font-semibold text-foreground">
+                  {status.name}
+                </Link>
+                <span className={status.pending ? 'inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400' : 'inline-flex items-center gap-1.5 text-muted'}>
+                  <span aria-hidden="true" className={status.pending ? 'h-2 w-2 rounded-full bg-amber-500' : 'h-2 w-2 rounded-full bg-emerald-500'} />
+                  {status.draftStatus}
+                </span>
+              </div>
+              <p className="text-xs leading-5 text-muted">
+                {status.publishedStatus}
+                {status.changes.length ? ` · ${status.changes.join('; ')}` : ''}
+              </p>
+              <p className="text-xs text-muted">
+                Saved {status.lastSaved ? timeAgo(status.lastSaved) : '—'} · Published {status.lastPublished ? timeAgo(status.lastPublished) : '—'}
+              </p>
+              <Button size="sm" className="mt-2 min-h-10 w-full" disabled={!status.pending} onClick={() => setPublishing(status)}>
+                Publish {status.name}
+              </Button>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead>
               <tr className="border-b border-border text-[10px] uppercase tracking-wider text-muted">
@@ -165,20 +192,7 @@ export function AdminDashboardPage() {
                   <td className="py-2.5 pr-3 text-muted">{status.lastSaved ? timeAgo(status.lastSaved) : '—'}</td>
                   <td className="py-2.5 pr-3 text-muted">{status.lastPublished ? timeAgo(status.lastPublished) : '—'}</td>
                   <td className="py-2.5">
-                    <Button
-                      size="sm"
-                      disabled={!status.pending}
-                      onClick={() => {
-                        const entry = publish(status.pageId)
-                        if (entry) {
-                          toast({
-                            type: 'success',
-                            title: `${entry.pageName} published`,
-                            description: 'Only this page was published.',
-                          })
-                        }
-                      }}
-                    >
+                    <Button size="sm" className="min-h-10" disabled={!status.pending} onClick={() => setPublishing(status)}>
                       Publish
                     </Button>
                   </td>
@@ -229,6 +243,36 @@ export function AdminDashboardPage() {
             <p className="mt-0.5 text-[11px] leading-4 text-muted">{card.label}</p>
           </Link>
         ))}
+      </div>
+
+      <div className="mt-6">
+        <Card className="p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-lg font-semibold">Quick Actions</h3>
+              <p className="text-xs text-muted">Common content management tasks</p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {quickActions.map((action) => (
+              <Link
+                key={action.label}
+                to={action.href}
+                className="group flex min-h-10 items-start gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 transition hover:border-primary/30 hover:bg-card"
+              >
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-card text-primary shadow-sm">
+                  <action.icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-foreground">{action.label}</p>
+                  <p className="mt-0.5 text-[11px] leading-4 text-muted">{action.description}</p>
+                </div>
+                <Plus className="mt-1 h-3.5 w-3.5 text-muted/40 group-hover:text-primary" />
+              </Link>
+            ))}
+          </div>
+        </Card>
+
       </div>
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[1.5fr_1fr]">
@@ -360,34 +404,7 @@ export function AdminDashboardPage() {
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-5 xl:grid-cols-[1.35fr_1fr]">
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-display text-lg font-semibold">Quick Actions</h3>
-              <p className="text-xs text-muted">Common content management tasks</p>
-            </div>
-          </div>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {quickActions.map((action) => (
-              <Link
-                key={action.label}
-                to={action.href}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 transition hover:border-primary/30 hover:bg-card"
-              >
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-card text-primary shadow-sm">
-                  <action.icon className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-foreground">{action.label}</p>
-                  <p className="mt-0.5 text-[11px] leading-4 text-muted">{action.description}</p>
-                </div>
-                <Plus className="mt-1 h-3.5 w-3.5 text-muted/40 group-hover:text-primary" />
-              </Link>
-            ))}
-          </div>
-        </Card>
-
+      <div className="mt-6">
         <Card className="p-5">
           <div className="flex items-center justify-between">
             <div>
@@ -422,6 +439,22 @@ export function AdminDashboardPage() {
         </Card>
       </div>
 
+      <PublishConfirmDialog
+        status={publishing}
+        open={Boolean(publishing)}
+        onClose={() => setPublishing(null)}
+        onConfirm={() => {
+          const entry = publishing ? publish(publishing.pageId) : null
+          setPublishing(null)
+          if (entry) {
+            toast({
+              type: 'success',
+              title: `${entry.pageName} published`,
+              description: 'Only this page was published. Other page drafts are untouched.',
+            })
+          }
+        }}
+      />
       <p className="mt-6 rounded-xl border border-border bg-card px-4 py-3 text-[11px] leading-5 text-muted">
         These figures are calculated from the demo content in this project. They are not real business analytics.
       </p>

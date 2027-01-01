@@ -39,7 +39,7 @@ export function ThemeToggle({ className, align = 'right' }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring"
+        className="flex h-11 w-11 items-center justify-center rounded-full border border-border-strong/60 bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring"
       >
         <CurrentIcon className="h-[18px] w-[18px]" />
       </button>
@@ -51,7 +51,7 @@ export function ThemeToggle({ className, align = 'right' }) {
             align === 'right' ? 'right-0' : 'left-0',
           )}
         >
-          <p className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted">Appearance</p>
+          <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Appearance</p>
           {options.map((option) => (
             <button
               key={option.value}
@@ -63,7 +63,7 @@ export function ThemeToggle({ className, align = 'right' }) {
                 setOpen(false)
               }}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition',
+                'flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition',
                 theme === option.value ? 'bg-primary-soft text-primary' : 'text-foreground hover:bg-surface',
               )}
             >

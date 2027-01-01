@@ -22,8 +22,8 @@ export function CartDrawer() {
   return (
     <Sheet open={cartOpen} onOpenChange={(open) => !open && closeCart()} label="Your Cart">
       <CartBody onBrowse={handleBrowse} onConfirm={handleConfirm} dense />
-      <div className="border-t border-border px-5 py-3 text-center">
-        <Link to="/cart" onClick={closeCart} className="text-[11px] font-medium text-muted hover:text-primary">
+      <div className="border-t border-border px-5 py-1 text-center">
+        <Link to="/cart" onClick={closeCart} className="inline-flex min-h-11 items-center px-3 text-[13px] font-medium text-muted hover:text-primary focus-ring">
           Open full cart page
         </Link>
       </div>

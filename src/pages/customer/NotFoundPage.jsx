@@ -11,16 +11,19 @@ export function NotFoundPage() {
       <p className="mt-3 max-w-md text-sm leading-6 text-muted">
         The page you are looking for could not be found. Return to the restaurant homepage or explore the menu.
       </p>
+      <p lang="ar" dir="rtl" className="arabic mt-2 max-w-md text-sm leading-7 text-muted">
+        لم يتم العثور على الصفحة المطلوبة. عد إلى الصفحة الرئيسية أو استكشف القائمة.
+      </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Link
           to="/"
-          className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white"
+          className="inline-flex h-11 min-h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white focus-ring"
         >
           Back Home
         </Link>
         <Link
           to="/menu"
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-border px-5 text-sm font-semibold"
+          className="inline-flex h-11 min-h-11 items-center gap-2 rounded-xl border border-border px-5 text-sm font-semibold focus-ring"
         >
           <UtensilsCrossed className="h-4 w-4" />
           View Menu

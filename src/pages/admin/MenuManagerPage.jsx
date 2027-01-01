@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ArrowDown,
@@ -21,13 +21,13 @@ import { Dialog } from '../../components/ui/dialog'
 import { Field, Input, Select, Textarea } from '../../components/ui/input'
 import { Switch } from '../../components/ui/switch'
 import { Badge } from '../../components/ui/badge'
-import { Tabs } from '../../components/ui/tabs'
+import { Tabs, TabPanel } from '../../components/ui/tabs'
 import { ImageField } from '../../components/ui/image-field'
 import { FoodImage } from '../../components/ui/food-image'
 import { EmptyState } from '../../components/ui/empty-state'
 import { useToast } from '../../components/ui/toast'
 import { useConfirm } from '../../components/ui/confirm'
-import { moveInArray } from '../../components/admin/editors/editorUtils'
+import { moveInArray, toastTouchedPages, useDirtyDialogClose } from '../../components/admin/editors/editorUtils'
 import { formatSAR, uid } from '../../lib/utils'
 
 const emptyCategory = { id: '', nameEn: '', nameAr: '', active: true, order: 1 }
@@ -151,7 +151,7 @@ export function MenuManagerPage() {
     const removedIds = new Set(
       working.foods.filter((food) => food.categoryId === category.id).map((food) => food.id),
     )
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         draft.categories = draft.categories.filter((item) => item.id !== category.id)
         draft.foods = draft.foods.filter((food) => food.categoryId !== category.id)
@@ -160,6 +160,7 @@ export function MenuManagerPage() {
       { type: 'category', label: category.nameEn, action: 'deleted' },
     )
     toast({ type: 'success', title: 'Category deleted', description: 'Publish to update the website.' })
+    toastTouchedPages(toast, touched, ['menu'])
   }
 
   const moveCategory = (category, direction) => {
@@ -247,7 +248,7 @@ export function MenuManagerPage() {
       confirmLabel: 'Delete dish',
     })
     if (!ok) return
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         draft.foods = draft.foods.filter((item) => item.id !== food.id)
         draft.signature.foodIds = (draft.signature.foodIds || []).filter((id) => id !== food.id)
@@ -255,6 +256,7 @@ export function MenuManagerPage() {
       { type: 'food', label: food.nameEn, action: 'deleted' },
     )
     toast({ type: 'success', title: 'Dish deleted', description: 'Publish to update the website.' })
+    toastTouchedPages(toast, touched, ['menu'])
   }
 
   const toggleFood = (food, key, value) => {
@@ -306,6 +308,7 @@ export function MenuManagerPage() {
           ]}
           value={tab}
           onChange={switchTab}
+          idPrefix="menu-manager"
         />
         <p className="text-[11px] text-muted">
           <CircleCheckBig className="mr-1 inline h-3.5 w-3.5 text-emerald-500" />
@@ -313,6 +316,7 @@ export function MenuManagerPage() {
         </p>
       </div>
 
+      <TabPanel idPrefix="menu-manager" value={tab} activeValue={tab}>
       {tab === 'categories' ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <Card>
@@ -362,7 +366,7 @@ export function MenuManagerPage() {
                         aria-label={`Move ${category.nameEn} up`}
                         disabled={index === 0}
                         onClick={() => moveCategory(category, -1)}
-                        className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                       >
                         <ArrowUp className="h-4 w-4" />
                       </button>
@@ -371,14 +375,14 @@ export function MenuManagerPage() {
                         aria-label={`Move ${category.nameEn} down`}
                         disabled={index === categories.length - 1}
                         onClick={() => moveCategory(category, 1)}
-                        className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                       >
                         <ArrowDown className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setCategoryDialog({ open: true, editing: category })}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
                       >
                         <Pencil className="h-3 w-3" />
                         Edit
@@ -387,7 +391,7 @@ export function MenuManagerPage() {
                         type="button"
                         aria-label={`Delete ${category.nameEn}`}
                         onClick={() => removeCategory(category)}
-                        className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -453,7 +457,7 @@ export function MenuManagerPage() {
                     type="button"
                     onClick={() => setSearch('')}
                     aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-foreground"
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded text-muted hover:text-foreground"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -511,7 +515,7 @@ export function MenuManagerPage() {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-2 sm:border-0 sm:pt-0">
-                      <label className="flex items-center gap-1.5 text-[10px] font-medium text-muted">
+                      <label className="flex min-h-10 items-center gap-1.5 text-[10px] font-medium text-muted">
                         Available
                         <Switch
                           checked={food.available}
@@ -519,7 +523,7 @@ export function MenuManagerPage() {
                           label={`Toggle availability of ${food.nameEn}`}
                         />
                       </label>
-                      <label className="flex items-center gap-1.5 text-[10px] font-medium text-muted">
+                      <label className="flex min-h-10 items-center gap-1.5 text-[10px] font-medium text-muted">
                         Visible
                         <Switch
                           checked={food.active !== false}
@@ -530,7 +534,7 @@ export function MenuManagerPage() {
                       <button
                         type="button"
                         onClick={() => setFoodDialog({ open: true, editing: food })}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
                       >
                         <Pencil className="h-3 w-3" />
                         Edit
@@ -539,7 +543,7 @@ export function MenuManagerPage() {
                         type="button"
                         aria-label={`Delete ${food.nameEn}`}
                         onClick={() => removeFood(food)}
-                        className="rounded-md p-1.5 text-muted transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -591,6 +595,7 @@ export function MenuManagerPage() {
           </Card>
         </div>
       )}
+      </TabPanel>
 
       <CategoryDialog
         open={categoryDialog.open}
@@ -613,12 +618,20 @@ export function MenuManagerPage() {
 function CategoryDialog({ open, onOpenChange, category, onSave }) {
   const [form, setForm] = useState(emptyCategory)
   const [errors, setErrors] = useState({})
+  const initialRef = useRef('')
 
   useEffect(() => {
     if (!open) return
-    setForm(category ? { ...category } : emptyCategory)
+    const initial = category ? { ...category } : emptyCategory
+    setForm(initial)
+    initialRef.current = JSON.stringify(initial)
     setErrors({})
   }, [open, category])
+
+  const guardedClose = useDirtyDialogClose(
+    onOpenChange,
+    open && JSON.stringify(form) !== initialRef.current,
+  )
 
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }))
 
@@ -634,21 +647,21 @@ function CategoryDialog({ open, onOpenChange, category, onSave }) {
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={guardedClose}
       title={category ? 'Edit category' : 'Add category'}
       description="Categories group dishes in the bilingual digital menu."
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" className="min-h-10" onClick={() => guardedClose(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>{category ? 'Save changes' : 'Add category'}</Button>
+          <Button className="min-h-10" onClick={submit}>{category ? 'Save changes' : 'Add category'}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="English name" error={errors.nameEn} required>
-          <Input value={form.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />
+        <Field label="English name" error={errors.nameEn} required htmlFor="category-nameEn">
+          <Input id="category-nameEn" value={form.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />
         </Field>
         <Field label="Arabic name" error={errors.nameAr} required>
           <Input
@@ -677,16 +690,24 @@ function CategoryDialog({ open, onOpenChange, category, onSave }) {
 function FoodDialog({ open, onOpenChange, food, categories, onSave }) {
   const [form, setForm] = useState(emptyFood)
   const [errors, setErrors] = useState({})
+  const initialRef = useRef('')
 
   useEffect(() => {
     if (!open) return
-    setForm(
-      food
-        ? { ...food, price: String(food.price ?? ''), calories: String(food.calories ?? '') }
-        : { ...emptyFood, categoryId: categories[0]?.id || '', order: 1 },
-    )
+    const initial = food
+      ? { ...food, price: String(food.price ?? ''), calories: String(food.calories ?? '') }
+      : { ...emptyFood, categoryId: categories[0]?.id || '', order: 1 }
+    setForm(initial)
+    initialRef.current = JSON.stringify(initial)
     setErrors({})
-  }, [open, food, categories])
+    // Only reset when the dialog opens for a (different) dish.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, food])
+
+  const guardedClose = useDirtyDialogClose(
+    onOpenChange,
+    open && JSON.stringify(form) !== initialRef.current,
+  )
 
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }))
 
@@ -719,16 +740,16 @@ function FoodDialog({ open, onOpenChange, food, categories, onSave }) {
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={guardedClose}
       title={food ? 'Edit dish' : 'Add food item'}
       description="Dishes are bilingual by design: English on the left, Arabic on the right."
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" className="min-h-10" onClick={() => guardedClose(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>{food ? 'Save changes' : 'Add dish'}</Button>
+          <Button className="min-h-10" onClick={submit}>{food ? 'Save changes' : 'Add dish'}</Button>
         </>
       }
     >
@@ -743,8 +764,8 @@ function FoodDialog({ open, onOpenChange, food, categories, onSave }) {
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="English name" error={errors.nameEn} required>
-            <Input value={form.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />
+          <Field label="English name" error={errors.nameEn} required htmlFor="food-nameEn">
+            <Input id="food-nameEn" value={form.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />
           </Field>
           <Field label="Arabic name" error={errors.nameAr} required>
             <Input
@@ -766,8 +787,8 @@ function FoodDialog({ open, onOpenChange, food, categories, onSave }) {
               ))}
             </Select>
           </Field>
-          <Field label="Price (SAR)" error={errors.price} required>
-            <Input
+          <Field label="Price (SAR)" error={errors.price} required htmlFor="food-price">
+            <Input id="food-price"
               type="number"
               min="0"
               step="0.01"

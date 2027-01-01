@@ -30,7 +30,8 @@ import { useToast } from '../../components/ui/toast'
 import { useConfirm } from '../../components/ui/confirm'
 import { SECTION_TEMPLATES } from '../../data/seed'
 import { cn, publicAsset, uid } from '../../lib/utils'
-import { compactOrders, moveSectionBy, moveSectionTo, sectionPreviewAnchors } from '../../components/admin/editors/editorUtils'
+import { SECTION_CANONICAL_HREF, compactOrders, moveSectionBy, moveSectionTo, pageName, sectionPreviewAnchors, toastTouchedPages } from '../../components/admin/editors/editorUtils'
+import { ownerPageForSection } from '../../lib/pageDrafts'
 
 const icons = {
   Menu,
@@ -86,28 +87,31 @@ export function HomepageManagerPage() {
   const existingTypes = new Set(sections.map((section) => section.type))
 
   const toggleActive = (section, value) => {
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         const target = draft.homepageSections.find((item) => item.id === section.id)
         if (target) target.active = value
       },
       { type: section.type, label: `${section.title} section`, action: value ? 'activated' : 'deactivated' },
     )
+    toastTouchedPages(toast, touched, ['homepage'])
   }
 
   const move = (section, direction) => {
-    updateDraft(
+    const touched = updateDraft(
       (draft) => moveSectionBy(draft, section.id, direction),
       { type: 'homepage', label: 'Homepage section order' },
     )
+    toastTouchedPages(toast, touched, ['homepage'])
   }
 
   const handleDrop = (targetId) => {
     if (!dragId || dragId === targetId) return
-    updateDraft((draft) => moveSectionTo(draft, dragId, targetId), {
+    const touched = updateDraft((draft) => moveSectionTo(draft, dragId, targetId), {
       type: 'homepage',
       label: 'Homepage section order',
     })
+    toastTouchedPages(toast, touched, ['homepage'])
     setDragId(null)
   }
 
@@ -155,7 +159,8 @@ export function HomepageManagerPage() {
     )
     setAddOpen(false)
     toast({ type: 'success', title: 'Section added to draft', description: 'Edit the section, then publish.' })
-    navigate(`/admin/homepage/${id}`)
+    // Content owned by another page is edited on that page, not in a duplicate editor.
+    navigate(SECTION_CANONICAL_HREF[template.type] || `/admin/homepage/${id}`)
   }
 
   return (
@@ -177,6 +182,8 @@ export function HomepageManagerPage() {
       <AdminNote tone="info">
         Drag sections to reorder them, or use the arrow buttons on smaller screens. The public homepage always uses
         the published version. Use <span className="font-semibold">Preview draft</span> to review unpublished changes.
+        Section order and Active/Inactive are Homepage changes; each section's content is edited in its own home
+        (shown on the row) and published from there.
       </AdminNote>
 
       <div className="mt-5 space-y-2.5">
@@ -200,7 +207,7 @@ export function HomepageManagerPage() {
                 <button
                   type="button"
                   aria-label={`Drag ${section.title}`}
-                  className="hidden cursor-grab rounded-md p-1 text-muted/50 hover:bg-surface hover:text-foreground active:cursor-grabbing sm:block"
+                  className="hidden h-10 w-10 cursor-grab items-center justify-center rounded-md text-muted/50 hover:bg-surface hover:text-foreground active:cursor-grabbing sm:flex"
                 >
                   <GripVertical className="h-4 w-4" />
                 </button>
@@ -217,6 +224,9 @@ export function HomepageManagerPage() {
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted">
                     {SECTION_TEMPLATES.find((template) => template.type === section.type)?.label || section.type} template
+                    {ownerPageForSection(section.type) !== 'homepage'
+                      ? ` · Content edited in ${pageName(ownerPageForSection(section.type))}`
+                      : ''}
                   </p>
                 </div>
               </div>
@@ -233,7 +243,7 @@ export function HomepageManagerPage() {
                   aria-label={`Move ${section.title} up`}
                   disabled={index === 0}
                   onClick={() => move(section, -1)}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
                 >
                   <ArrowUp className="h-4 w-4" />
                 </button>
@@ -242,23 +252,25 @@ export function HomepageManagerPage() {
                   aria-label={`Move ${section.title} down`}
                   disabled={index === sections.length - 1}
                   onClick={() => move(section, 1)}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
                 >
                   <ArrowDown className="h-4 w-4" />
                 </button>
                 <Link
-                  to={`/admin/homepage/${section.id}`}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
+                  to={SECTION_CANONICAL_HREF[section.type] || `/admin/homepage/${section.id}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
                 >
                   <Pencil className="h-3 w-3" />
-                  Edit
+                  {SECTION_CANONICAL_HREF[section.type]
+                    ? `Edit in ${pageName(ownerPageForSection(section.type))}`
+                    : 'Edit'}
                 </Link>
                 <Link
                   to={sectionPreviewAnchors[section.type] || '/?preview=homepage'}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Preview ${section.title}`}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-primary"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-primary"
                 >
                   <Eye className="h-4 w-4" />
                 </Link>
@@ -266,7 +278,7 @@ export function HomepageManagerPage() {
                   type="button"
                   aria-label={`Delete ${section.title}`}
                   onClick={() => removeSection(section)}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

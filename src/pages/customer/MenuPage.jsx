@@ -7,7 +7,7 @@ import { FoodCard } from '../../components/customer/FoodCard'
 import { EmptyState } from '../../components/ui/empty-state'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../lib/utils'
-import { activeCategories, groupMenuFoods } from '../../lib/menuFilter'
+import { activeCategories, groupMenuFoods, searchPackages } from '../../lib/menuFilter'
 import { normalizeMenuSections, packagesForSection } from '../../lib/packages'
 import { PackageCard } from '../../components/customer/PackageCard'
 import { PromotionHighlights } from '../../components/customer/PromotionHighlights'
@@ -41,6 +41,12 @@ export function MenuPage() {
     [content.categories, content.foods, query, activeCategory],
   )
   const foods = useMemo(() => groups.flatMap((group) => group.foods), [groups])
+  // Search covers packages too; highlights/sections hide while filtering.
+  const matchedPackages = useMemo(
+    () => (query.trim() ? searchPackages(content.packages, query) : []),
+    [content.packages, query],
+  )
+  const isFiltering = Boolean(query.trim()) || activeCategory !== 'all'
   const foodsById = useMemo(
     () => Object.fromEntries((content.foods || []).map((food) => [food.id, food])),
     [content.foods],
@@ -75,7 +81,38 @@ export function MenuPage() {
     categoryStripRef.current?.scrollBy({ left: direction * 240, behavior: 'smooth' })
   }
 
+  // Category tap must land on the menu bar, not the page top. The app-level
+  // scroll manager may react to the search-param change after us, so we
+  // scroll again on the next frames (and shortly after) to win that race.
+  const pendingCategoryScroll = useRef(false)
+  const scrollToMenuBar = useCallback(() => {
+    const top = menuTopRef.current
+    if (!top) return
+    const headerOffset = window.innerWidth >= 1024 ? 80 : 72
+    const y = top.getBoundingClientRect().top + window.scrollY - headerOffset
+    window.scrollTo({ top: Math.max(0, y), behavior: 'auto' })
+  }, [])
+
+  useEffect(() => {
+    if (!pendingCategoryScroll.current) return
+    pendingCategoryScroll.current = false
+    requestAnimationFrame(() => requestAnimationFrame(scrollToMenuBar))
+    const timer = window.setTimeout(scrollToMenuBar, 80)
+    return () => window.clearTimeout(timer)
+  }, [activeCategory, scrollToMenuBar])
+
+  // Keep the active chip visible inside the strip (e.g. shared ?category=
+  // link) by scrolling the strip only, never the page.
+  useEffect(() => {
+    const strip = categoryStripRef.current
+    const chip = strip?.querySelector('[data-active="true"]')
+    if (!strip || !chip) return
+    const left = chip.offsetLeft - strip.clientWidth / 2 + chip.clientWidth / 2
+    strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
+  }, [activeCategory, categories.length])
+
   const selectCategory = (categoryId) => {
+    pendingCategoryScroll.current = true
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -85,16 +122,11 @@ export function MenuPage() {
       },
       { preventScrollReset: true },
     )
-    // Reset to the beginning of the menu; never keep the old scroll position.
-    requestAnimationFrame(() => {
-      const top = menuTopRef.current
-      if (top) {
-        const y = top.getBoundingClientRect().top + window.scrollY - 150
-        window.scrollTo({ top: Math.max(0, y), behavior: 'auto' })
-      } else {
-        window.scrollTo({ top: 0, behavior: 'auto' })
-      }
-    })
+    // Same-category tap: param does not change, so scroll right away.
+    if (categoryId === activeCategory) {
+      pendingCategoryScroll.current = false
+      requestAnimationFrame(scrollToMenuBar)
+    }
   }
 
   const resetFilters = () => {
@@ -112,7 +144,7 @@ export function MenuPage() {
               <h1 className="font-display text-4xl font-semibold leading-tight text-foreground sm:text-5xl">
                 Our Menu
               </h1>
-              <p className="arabic mt-1 text-right text-2xl font-semibold text-foreground/70 sm:text-3xl">
+              <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-2xl font-semibold text-foreground/70 sm:text-3xl">
                 قائمتنا
               </p>
             </div>
@@ -123,9 +155,11 @@ export function MenuPage() {
         </div>
       </section>
 
-      <div className="site-container pt-8 md:pt-10">
-        <PromotionHighlights packages={content.packages} foodsById={foodsById} place="menu" />
-      </div>
+      {!isFiltering ? (
+        <div className="site-container pt-8 md:pt-10">
+          <PromotionHighlights packages={content.packages} foodsById={foodsById} place="menu" />
+        </div>
+      ) : null}
 
       <div ref={menuTopRef} className="sticky top-[72px] z-30 mt-8 scroll-mt-24 border-b border-border bg-background/95 backdrop-blur-xl lg:top-20 lg:scroll-mt-28">
         <div className="site-container py-3">
@@ -138,14 +172,14 @@ export function MenuPage() {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search food... / ابحث عن طبق"
                 aria-label="Search the menu"
-                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-10 text-sm text-foreground placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-12 text-base text-foreground placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
               {query ? (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:text-foreground"
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:text-foreground focus-ring"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -193,7 +227,7 @@ export function MenuPage() {
                   type="button"
                   aria-label="Scroll categories left"
                   onClick={() => scrollStrip(-1)}
-                  className="absolute left-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-soft transition hover:border-primary/40 hover:text-primary focus-ring"
+                  className="absolute left-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-soft transition hover:border-primary/40 hover:text-primary focus-ring"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -203,7 +237,7 @@ export function MenuPage() {
                   type="button"
                   aria-label="Scroll categories right"
                   onClick={() => scrollStrip(1)}
-                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-soft transition hover:border-primary/40 hover:text-primary focus-ring"
+                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-soft transition hover:border-primary/40 hover:text-primary focus-ring"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -219,6 +253,9 @@ export function MenuPage() {
             <SlidersHorizontal className="h-3.5 w-3.5" />
             <span>
               {foods.length} {foods.length === 1 ? 'dish' : 'dishes'}
+              {matchedPackages.length
+                ? ` · ${matchedPackages.length} ${matchedPackages.length === 1 ? 'package' : 'packages'}`
+                : ''}
               {activeCategory !== 'all' ? ` in ${activeCategoryName}` : ''}
               {query ? ` matching “${query}”` : ''}
             </span>
@@ -227,7 +264,7 @@ export function MenuPage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="text-xs font-medium text-primary hover:underline"
+              className="inline-flex min-h-11 items-center px-2 text-[13px] font-medium text-primary hover:underline focus-ring"
             >
               Clear filters
             </button>
@@ -241,10 +278,11 @@ export function MenuPage() {
             <div key={section.id} id={`menu-section-${section.id}`} className="mt-10 scroll-mt-44 first:mt-6 lg:scroll-mt-40">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-primary/20 pb-3">
                 <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">{section.nameEn}</h2>
-                <span className="arabic text-xl font-semibold text-foreground/70" dir="rtl">{section.nameAr}</span>
+                <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">{section.nameAr}</span>
               </div>
               {section.descEn ? <p className="mt-2 text-sm text-muted">{section.descEn}</p> : null}
-              <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {section.descAr ? <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-sm text-muted">{section.descAr}</p> : null}
+              <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {sectionPackages.map((pkg) => (
                   <PackageCard key={pkg.id} pkg={pkg} foodsById={foodsById} />
                 ))}
@@ -253,6 +291,22 @@ export function MenuPage() {
           )
         }) : null}
 
+        {matchedPackages.length ? (
+          <div className="mt-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-primary/20 pb-3">
+              <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Packages &amp; Offers</h2>
+              <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">
+                الباقات والعروض
+              </span>
+            </div>
+            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {matchedPackages.map((pkg) => (
+                <PackageCard key={pkg.id} pkg={pkg} foodsById={foodsById} />
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {groups.length ? (
           groups.map((group) => (
             <div key={group.category.id} id={`menu-category-${group.category.id}`} className="mt-10 scroll-mt-44 lg:scroll-mt-40">
@@ -260,26 +314,26 @@ export function MenuPage() {
                 <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
                   {group.category.nameEn}
                 </h2>
-                <span className="arabic text-xl font-semibold text-foreground/70" dir="rtl">
+                <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">
                   {group.category.nameAr}
                 </span>
               </div>
-              <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {group.foods.map((food) => (
                   <FoodCard key={food.id} food={food} />
                 ))}
               </div>
             </div>
           ))
-        ) : (
+        ) : matchedPackages.length ? null : (
           <div className="mt-6">
             <EmptyState
               icon={UtensilsCrossed}
-              title={query ? 'No dishes found' : 'No dishes in this category'}
+              title={query ? 'Nothing found' : 'No dishes here yet'}
               description={
                 query
-                  ? `We could not find a dish matching “${query}”. Try a different English or Arabic name.`
-                  : 'This category does not have any published dishes yet. Please check another category.'
+                  ? `We could not find a dish or package matching “${query}”. Try a different English or Arabic name.`
+                  : 'This part of the menu is empty for now. Please try another category — there is plenty more to enjoy.'
               }
               action={
                 <Button variant="secondary" onClick={resetFilters}>
@@ -300,8 +354,9 @@ function CategoryButton({ active, onClick, label, labelAr }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      data-active={active || undefined}
       className={cn(
-        'shrink-0 rounded-xl border px-3.5 py-2 text-left shadow-sm transition focus-ring active:translate-y-px',
+        'min-h-11 shrink-0 rounded-xl border px-3.5 py-2 text-left shadow-sm transition focus-ring active:translate-y-px',
         active
           ? 'border-primary bg-primary text-white shadow-md hover:bg-primary-hover'
           : 'border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary-soft hover:text-primary active:bg-primary-soft dark:bg-surface',
@@ -309,8 +364,10 @@ function CategoryButton({ active, onClick, label, labelAr }) {
     >
       <span className="block text-xs font-semibold leading-4">{label}</span>
       <span
+        lang="ar"
+        dir="rtl"
         className={cn(
-          'arabic block text-[10px] leading-4',
+          'arabic block text-[11px] leading-4',
           active ? 'text-white/85' : 'text-muted',
         )}
       >

@@ -29,15 +29,15 @@ export function QuoteEditor({ section }) {
           <CardDescription>A large pull quote with attribution and an optional image.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Field label="English quote">
-            <Textarea
+          <Field label="English quote" htmlFor="quote-en">
+            <Textarea id="quote-en"
               rows={4}
               value={data.quoteEn || ''}
               onChange={(event) => update({ quoteEn: event.target.value })}
             />
           </Field>
-          <Field label="Arabic quote">
-            <Textarea
+          <Field label="Arabic quote" htmlFor="quote-ar">
+            <Textarea id="quote-ar"
               rows={4}
               value={data.quoteAr || ''}
               onChange={(event) => update({ quoteAr: event.target.value })}
@@ -45,8 +45,8 @@ export function QuoteEditor({ section }) {
               dir="rtl"
             />
           </Field>
-          <Field label="Attribution">
-            <Input value={data.author || ''} onChange={(event) => update({ author: event.target.value })} />
+          <Field label="Attribution" htmlFor="quote-author">
+            <Input id="quote-author" value={data.author || ''} onChange={(event) => update({ author: event.target.value })} />
           </Field>
           <ImageField
             label="Optional image"

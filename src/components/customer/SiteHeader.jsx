@@ -41,7 +41,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-xl">
       <div className="site-container">
         <div className="flex h-[72px] items-center justify-between gap-4 lg:h-20">
-          <Link to="/" className="flex shrink-0 items-center focus-ring" aria-label="AGUS Restaurant home">
+          <Link to="/" className="flex min-h-11 shrink-0 items-center focus-ring" aria-label="AGUS Restaurant home">
             <BrandLogo src={content.settings.logo || header.logo} className="h-9 md:h-10 lg:h-11" />
           </Link>
 
@@ -55,9 +55,14 @@ export function SiteHeader() {
                   <Link
                     key={item.id}
                     to={item.href}
-                    className="group relative whitespace-nowrap py-2 text-xs font-medium tracking-wide text-foreground/75 lg:text-[13px] transition hover:text-primary"
+                    className="group relative inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap py-2 text-xs font-medium tracking-wide text-foreground/75 transition hover:text-primary lg:text-[13px]"
                   >
                     {item.label}
+                    {item.labelAr ? (
+                      <span lang="ar" dir="rtl" className="arabic text-[11px] text-muted">
+                        {item.labelAr}
+                      </span>
+                    ) : null}
                     <span className="absolute inset-x-0 -bottom-0.5 h-px scale-x-0 bg-primary transition-transform duration-300 group-hover:scale-x-100" />
                   </Link>
                 )
@@ -69,7 +74,7 @@ export function SiteHeader() {
                   end={isHome}
                   className={({ isActive }) =>
                     cn(
-                      'group relative inline-flex items-center gap-1.5 whitespace-nowrap py-2 text-xs font-medium tracking-wide transition lg:text-[13px]',
+                      'group relative inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap py-2 text-xs font-medium tracking-wide transition lg:text-[13px]',
                       isActive || (isMenu && location.pathname.startsWith('/menu'))
                         ? 'text-primary'
                         : 'text-foreground/75 hover:text-primary',
@@ -78,6 +83,11 @@ export function SiteHeader() {
                 >
                   {isMenu ? <PlateCutleryIcon className="h-4 w-4" /> : null}
                   {item.label}
+                  {item.labelAr ? (
+                    <span lang="ar" dir="rtl" className="arabic text-[11px] text-muted">
+                      {item.labelAr}
+                    </span>
+                  ) : null}
                   <span className="absolute inset-x-0 -bottom-0.5 h-px scale-x-0 bg-primary transition-transform duration-300 group-hover:scale-x-100" />
                 </NavLink>
               )
@@ -90,7 +100,7 @@ export function SiteHeader() {
                 to="/history"
                 aria-label="Order history"
                 className={cn(
-                  'flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring',
+                  'flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring',
                   location.pathname.startsWith('/history') && 'border-primary/40 text-primary',
                 )}
               >
@@ -103,7 +113,7 @@ export function SiteHeader() {
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring md:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring md:hidden"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -114,22 +124,77 @@ export function SiteHeader() {
       {mobileOpen ? (
         <div className="border-t border-border bg-card md:hidden animate-fade-in">
           <nav aria-label="Mobile navigation" className="site-container flex flex-col py-3">
-            {nav.map((item) => (
+            {nav.map((item) => {
+              const itemPath = item.href.split('#')[0] || '/'
+              const isActive =
+                item.href === '/'
+                  ? location.pathname === '/'
+                  : location.pathname === itemPath || location.pathname.startsWith(`${itemPath}/`)
+              return (
+                <Link
+                  key={item.id}
+                  to={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-11 items-center justify-between border-b border-border/60 py-3.5 text-[15px] font-medium transition last:border-0 hover:text-primary',
+                    isActive ? 'text-primary' : 'text-foreground',
+                  )}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {item.href.startsWith('/menu') ? (
+                      <PlateCutleryIcon className="h-4 w-4 text-primary" />
+                    ) : null}
+                    {item.label}
+                    {item.labelAr ? (
+                      <span lang="ar" dir="rtl" className="arabic text-[13px] text-muted">
+                        {item.labelAr}
+                      </span>
+                    ) : null}
+                    {isActive ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary" /> : null}
+                  </span>
+                  <span className="text-muted">↗</span>
+                </Link>
+              )
+            })}
+            {header.showHistory ? (
               <Link
-                key={item.id}
-                to={item.href}
+                to="/history"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center justify-between border-b border-border/60 py-3.5 text-[15px] font-medium text-foreground transition last:border-0 hover:text-primary"
+                aria-current={location.pathname.startsWith('/history') ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center justify-between border-b border-border/60 py-3.5 text-[15px] font-medium transition hover:text-primary',
+                  location.pathname.startsWith('/history') ? 'text-primary' : 'text-foreground',
+                )}
               >
                 <span className="inline-flex items-center gap-2">
-                  {item.href.startsWith('/menu') ? (
-                    <PlateCutleryIcon className="h-4 w-4 text-primary" />
-                  ) : null}
-                  {item.label}
+                  <Clock3 className="h-4 w-4 text-primary" />
+                  Order History
+                  <span lang="ar" dir="rtl" className="arabic text-[13px] text-muted">
+                    سجل الطلبات
+                  </span>
                 </span>
                 <span className="text-muted">↗</span>
               </Link>
-            ))}
+            ) : null}
+            <Link
+              to="/cart"
+              onClick={() => setMobileOpen(false)}
+              aria-current={location.pathname.startsWith('/cart') ? 'page' : undefined}
+              className={cn(
+                'flex min-h-11 items-center justify-between py-3.5 text-[15px] font-medium transition hover:text-primary',
+                location.pathname.startsWith('/cart') ? 'text-primary' : 'text-foreground',
+              )}
+            >
+              <span className="inline-flex items-center gap-2">
+                <PlateCutleryIcon className="h-4 w-4 text-primary" />
+                Your Cart
+                <span lang="ar" dir="rtl" className="arabic text-[13px] text-muted">
+                  سلتك
+                </span>
+              </span>
+              <span className="text-muted">↗</span>
+            </Link>
             <Link
               to="/menu"
               onClick={() => setMobileOpen(false)}

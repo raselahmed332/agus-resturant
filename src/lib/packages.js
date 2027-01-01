@@ -435,3 +435,101 @@ export function highlightedPackages(packages, place, now = new Date()) {
     .filter((pkg) => highlightVisible(pkg, place, now))
     .sort((a, b) => (a.highlight.order || 0) - (b.highlight.order || 0) || a.order - b.order)
 }
+
+// --- Admin package validation ----------------------------------------------
+// Pure check used by the package editor (inline errors) and the publish
+// gate. Errors block saving/publishing; warnings (price 0, no menu section,
+// missing Arabic) are shown but the owner may still proceed.
+// Each issue is { field, message }; `field` is a stable path the editor
+// uses to scroll to / highlight the offending control.
+export function validatePackage(rawPkg, { sections = null } = {}) {
+  const pkg = normalizePackage(rawPkg)
+  const errors = []
+  const warnings = []
+  const err = (field, message) => errors.push({ field, message })
+  const warn = (field, message) => warnings.push({ field, message })
+  if (!pkg) {
+    return { ok: false, errors: [{ field: 'nameEn', message: 'Package not found.' }], warnings }
+  }
+
+  if (!pkg.nameEn.trim()) err('nameEn', 'English name is required.')
+  if (!pkg.nameAr.trim()) warn('nameAr', 'Arabic name is empty — Arabic customers will see the English name.')
+  if (!pkg.descAr.trim() && pkg.descEn.trim()) warn('descAr', 'Arabic description is empty.')
+
+  const price = Number(rawPkg?.price)
+  if (!Number.isFinite(price) || price < 0) err('price', 'Price must be 0 or more.')
+  else if (price === 0) warn('price', 'Price is 0 SAR — customers can order this package for free. Set a price if that is not intended.')
+  if (pkg.pricingMode === 'quantity') {
+    if (!pkg.quantityTiers.length) warn('quantityTiers', 'Quantity pricing is on but there are no price tiers, so the package price is used for every quantity.')
+    pkg.quantityTiers.forEach((tier, index) => {
+      if (!(Number(tier.minQty) >= 1)) err(`quantityTiers.${tier.id || index}.minQty`, 'Price tier quantity must be at least 1.')
+      if (!(Number(tier.unitPrice) >= 0)) err(`quantityTiers.${tier.id || index}.unitPrice`, 'Price tier unit price must be 0 or more.')
+    })
+  }
+
+  if (!pkg.sectionId) {
+    warn('sectionId', 'No menu section chosen — this package will not appear in any menu section.')
+  } else if (Array.isArray(sections)) {
+    const section = sections.find((item) => item.id === pkg.sectionId)
+    if (!section) warn('sectionId', 'The chosen menu section no longer exists — pick another section.')
+    else if (section.active === false) warn('sectionId', 'The chosen menu section is hidden, so this package will not show there.')
+  }
+
+  const checkFoodRows = (rows, key, label) => {
+    ;(rows || []).forEach((row, index) => {
+      const at = `${key}.${row?.id || index}`
+      if (!row?.foodId) err(`${at}.foodId`, `${label}: choose a food item.`)
+      if (row?.extraCharge !== undefined && !(Number(row.extraCharge) >= 0)) {
+        err(`${at}.extraCharge`, `${label}: extra charge must be 0 or more.`)
+      }
+    })
+  }
+  if (pkg.fixedItemsEnabled) checkFoodRows(pkg.fixedItems, 'fixedItems', 'Included items')
+  checkFoodRows(pkg.optionalItems, 'optionalItems', 'Optional items')
+  checkFoodRows(pkg.freeItems, 'freeItems', 'Free items')
+
+  pkg.selectionGroups.forEach((group, index) => {
+    const at = `selectionGroups.${group.id || index}`
+    const name = group.nameEn?.trim() || `Selection group ${index + 1}`
+    const min = Number(group.min) || 0
+    const max = group.max === null || group.max === undefined || group.max === '' ? null : Number(group.max)
+    const exact = group.exact === null || group.exact === undefined || group.exact === '' ? null : Number(group.exact)
+    if (min < 0) err(`${at}.min`, `${name}: minimum cannot be below 0.`)
+    if (max !== null && max < 0) err(`${at}.max`, `${name}: maximum cannot be below 0.`)
+    if (exact !== null && exact < 0) err(`${at}.exact`, `${name}: exact number cannot be below 0.`)
+    if (exact === null && max !== null && min > max) {
+      err(`${at}.min`, `${name}: minimum (${min}) is more than maximum (${max}). Lower the minimum or raise the maximum.`)
+    }
+    const needed = exact !== null ? exact : min
+    if (needed > 0 && !(group.items || []).length) {
+      err(`${at}.items`, `${name}: customers must choose ${needed}, but the group has no items to choose from.`)
+    }
+    if (max !== null && !group.allowRepeat && max > (group.items || []).length && (group.items || []).length) {
+      warn(`${at}.max`, `${name}: maximum is ${max} but there are only ${group.items.length} different items and repeats are off.`)
+    }
+    checkFoodRows(group.items, `${at}.items`, name)
+  })
+
+  pkg.quantityOffers.forEach((offer, index) => {
+    const at = `quantityOffers.${offer.id || index}`
+    if (!(Number(offer.minQty) >= 1)) err(`${at}.minQty`, 'Quantity offer: buy quantity must be at least 1.')
+    if (!(offer.freeItems || []).length) warn(`${at}.freeItems`, 'Quantity offer has no free items, so it gives the customer nothing.')
+    checkFoodRows(offer.freeItems, `${at}.freeItems`, 'Quantity offer free items')
+  })
+
+  const { weekdays, dateRange, dailyTime } = pkg.schedule
+  if (weekdays.enabled && !(weekdays.days || []).length) {
+    err('schedule.weekdays', 'Weekly days rule is on but no day is selected — the package would never be available. Pick at least one day or turn the rule off.')
+  }
+  if (dateRange.enabled) {
+    if (!dateRange.start && !dateRange.end) warn('schedule.dateRange', 'Date validity rule is on but no dates are set.')
+    if (dateRange.start && dateRange.end && dateRange.end < dateRange.start) {
+      err('schedule.dateRange.end', 'End date is before the start date.')
+    }
+  }
+  if (dailyTime.enabled && (!dailyTime.start || !dailyTime.end)) {
+    err('schedule.dailyTime', 'Daily time rule is on — set both a start and an end time.')
+  }
+
+  return { ok: errors.length === 0, errors, warnings }
+}

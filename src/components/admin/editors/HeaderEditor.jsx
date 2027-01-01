@@ -6,11 +6,9 @@ import { Button } from '../../ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../ui/card'
 import { Field, Input } from '../../ui/input'
 import { Switch } from '../../ui/switch'
-import { ImageField } from '../../ui/image-field'
-import { AdminNote } from '../common'
-import { DEFAULT_LOGO } from '../../../data/seed'
+import { AdminNote, LogoSettingsNote } from '../common'
 import { uid } from '../../../lib/utils'
-import { moveInArray, setGlobalLogo } from './editorUtils'
+import { moveInArray, validateLink } from './editorUtils'
 
 export function HeaderEditor({ content }) {
   const { updateDraft } = useStore()
@@ -22,7 +20,6 @@ export function HeaderEditor({ content }) {
     updateDraft(
       (draft) => {
         draft.header = { ...draft.header, ...patch }
-        if (patch.logo !== undefined) setGlobalLogo(draft, patch.logo)
       },
       { type: 'header', label: 'Header & navigation' },
     )
@@ -83,17 +80,10 @@ export function HeaderEditor({ content }) {
               <Menu className="h-4 w-4 text-primary" />
               Header identity
             </CardTitle>
-            <CardDescription>The original AGUS logo is shared across every page and the footer.</CardDescription>
+            <CardDescription>The original AGUS logo is shared across every page and the footer, and is edited only in Website Settings.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <ImageField
-              label="Logo asset"
-              value={content.header.logo}
-              onChange={(value) => update({ logo: value })}
-              defaultValue={DEFAULT_LOGO}
-              aspect="aspect-[3/1]"
-              hint="Use the original AGUS logo file. Uploading a replacement updates the logo across the whole website."
-            />
+            <LogoSettingsNote logo={content.header.logo} where="in the header editor" />
             <AdminNote tone="warning">
               Never replace the logo with ordinary text or a redesigned wordmark. Keep the exact original AGUS
               lettering.
@@ -121,7 +111,7 @@ export function HeaderEditor({ content }) {
               <CardTitle className="text-lg">Navigation</CardTitle>
               <CardDescription>Labels and destinations used by the desktop and mobile header.</CardDescription>
             </div>
-            <Button size="sm" variant="secondary" onClick={addNav}>
+            <Button size="sm" variant="secondary" className="min-h-10" onClick={addNav}>
               <Plus className="h-3.5 w-3.5" />
               Add link
             </Button>
@@ -140,7 +130,7 @@ export function HeaderEditor({ content }) {
                     aria-label={`Navigation label ${index + 1}`}
                   />
                 </Field>
-                <Field label="Link">
+                <Field label="Link" error={validateLink(item.href) || undefined}>
                   <Input
                     value={item.href}
                     onChange={(event) => updateNav(item.id, { href: event.target.value })}
@@ -159,7 +149,7 @@ export function HeaderEditor({ content }) {
                     aria-label={`Move ${item.label} up`}
                     disabled={index === 0}
                     onClick={() => moveNav(item.id, -1)}
-                    className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                   >
                     <ArrowUp className="h-4 w-4" />
                   </button>
@@ -168,7 +158,7 @@ export function HeaderEditor({ content }) {
                     aria-label={`Move ${item.label} down`}
                     disabled={index === nav.length - 1}
                     onClick={() => moveNav(item.id, 1)}
-                    className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                   >
                     <ArrowDown className="h-4 w-4" />
                   </button>
@@ -176,7 +166,7 @@ export function HeaderEditor({ content }) {
                     type="button"
                     aria-label={`Delete ${item.label}`}
                     onClick={() => removeNav(item)}
-                    className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

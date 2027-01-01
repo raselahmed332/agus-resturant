@@ -12,9 +12,9 @@ export function FooterPage() {
   return (
     <div>
       <AdminPageHeader
-        eyebrow="Homepage section"
+        eyebrow="Website content"
         title="Footer Management"
-        description="Edit the footer logo, taglines, quick links, contact details, social profiles and copyright."
+        description="The one home for the footer: taglines, quick links, the contact column customers see, social profiles and copyright. The logo is edited in Website Settings."
         backTo="/admin/homepage"
         actions={
           <Badge variant="default">

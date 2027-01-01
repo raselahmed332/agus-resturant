@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Field, Input, Textarea } from '../../ui/input'
 import { ImageField } from '../../ui/image-field'
 import { AdminNote } from '../common'
+import { validateLink } from './editorUtils'
 
 export function CtaEditor({ section }) {
   const { updateDraft } = useStore()
@@ -93,8 +94,14 @@ export function CtaEditor({ section }) {
               />
             </Field>
           </div>
-          <Field label="Button destination">
+          <Field
+            label="Button destination"
+            htmlFor="cta-button-link"
+            error={validateLink(data.buttonLink || '') || undefined}
+            hint="Use an internal path such as /menu, or a full https:// URL."
+          >
             <Input
+              id="cta-button-link"
               value={data.buttonLink || ''}
               onChange={(event) => update({ buttonLink: event.target.value })}
               placeholder="/menu"

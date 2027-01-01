@@ -32,25 +32,30 @@ export function SiteFooter() {
       <div className="site-container py-14 md:py-16">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.2fr_1fr]">
           <div>
-            <Link to="/" className="inline-flex focus-ring" aria-label="AGUS Restaurant home">
+            <Link to="/" className="inline-flex min-h-11 items-center focus-ring" aria-label="AGUS Restaurant home">
               <BrandLogo src={content.settings.logo || footer.logo} forceDark className="h-12" />
             </Link>
             <p className="mt-5 max-w-xs text-sm leading-6 text-white/65">{footer.taglineEn}</p>
-            <p className="arabic mt-2 max-w-xs text-right text-sm leading-7 text-white/55">
+            <p lang="ar" dir="rtl" className="arabic mt-2 max-w-xs text-right text-sm leading-7 text-white/55">
               {footer.taglineAr}
             </p>
           </div>
 
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#E52B48]">Quick Links</h3>
-            <ul className="mt-4 space-y-2.5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#E52B48]">Quick Links <span lang="ar" dir="rtl" className="arabic normal-case tracking-normal text-white/50">روابط سريعة</span></h3>
+            <ul className="mt-2 space-y-0.5">
               {quickLinks.map((link) => (
                 <li key={link.id}>
                   <AppLink
                     href={safeAppHref(link.href)}
-                    className="text-sm text-white/70 transition hover:text-white"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm text-white/70 transition hover:text-white focus-ring"
                   >
                     {link.labelEn}
+                    {link.labelAr ? (
+                      <span lang="ar" dir="rtl" className="arabic text-[13px] text-white/50">
+                        {link.labelAr}
+                      </span>
+                    ) : null}
                   </AppLink>
                 </li>
               ))}
@@ -58,12 +63,12 @@ export function SiteFooter() {
           </div>
 
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#E52B48]">Contact</h3>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#E52B48]">Contact <span lang="ar" dir="rtl" className="arabic normal-case tracking-normal text-white/50">تواصل معنا</span></h3>
             <ul className="mt-4 space-y-3 text-sm text-white/70">
               {contact.phone ? (
                 <li>
                   {phoneHref ? (
-                    <a href={phoneHref} className="flex items-start gap-2.5 transition hover:text-white">
+                    <a href={phoneHref} className="flex min-h-11 items-center gap-2.5 transition hover:text-white focus-ring">
                       <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#E52B48]" />
                       <span dir="ltr">{contact.phone}</span>
                     </a>
@@ -78,7 +83,7 @@ export function SiteFooter() {
               {contact.email ? (
                 <li>
                   {emailHref ? (
-                    <a href={emailHref} className="flex items-start gap-2.5 transition hover:text-white">
+                    <a href={emailHref} className="flex min-h-11 items-center gap-2.5 transition hover:text-white focus-ring">
                       <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#E52B48]" />
                       <span className="break-all">{contact.email}</span>
                     </a>
@@ -93,14 +98,21 @@ export function SiteFooter() {
               {contact.addressEn ? (
                 <li className="flex items-start gap-2.5">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#E52B48]" />
-                  <span>{contact.addressEn}</span>
+                  <span>
+                    {contact.addressEn}
+                    {contact.addressAr ? (
+                      <span lang="ar" dir="rtl" className="arabic block text-right text-[13px] leading-6 text-white/50">
+                        {contact.addressAr}
+                      </span>
+                    ) : null}
+                  </span>
                 </li>
               ) : null}
             </ul>
           </div>
 
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#E52B48]">Follow Us</h3>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#E52B48]">Follow Us <span lang="ar" dir="rtl" className="arabic normal-case tracking-normal text-white/50">تابعنا</span></h3>
             <div className="mt-4 flex flex-wrap gap-2">
               {socials.map((social) => {
                 const Icon = socialIcons[String(social.platform).toLowerCase()] || Instagram
@@ -111,20 +123,20 @@ export function SiteFooter() {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={social.label || social.platform || 'Social link'}
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:border-[#E52B48] hover:bg-[#B5122B] hover:text-white"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:border-[#E52B48] hover:bg-[#B5122B] hover:text-white"
                   >
                     <Icon className="h-4 w-4" />
                   </a>
                 )
               })}
             </div>
-            <p className="arabic mt-6 text-right text-xs leading-6 text-white/45">{contact.addressAr}</p>
+            
           </div>
         </div>
 
         <div className="mt-10 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between">
           <p>{footer.copyrightEn}</p>
-          <p className="arabic text-right">{footer.copyrightAr}</p>
+          <p lang="ar" dir="rtl" className="arabic text-right">{footer.copyrightAr}</p>
         </div>
       </div>
     </footer>

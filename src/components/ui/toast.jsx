@@ -82,7 +82,7 @@ export function ToastProvider({ children }) {
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(item.id)}
-                className="-m-2 rounded-md p-2 opacity-60 transition hover:opacity-100 focus-ring"
+                className="-my-2.5 -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-md opacity-60 transition hover:opacity-100 focus-ring"
               >
                 <X className="h-4 w-4" />
               </button>

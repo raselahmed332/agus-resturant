@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarClock, Check, Gift, Minus, Plus } from 'lucide-react'
 import { usePublicContent, useStore } from '../../store/AppStore'
 import { usePageMeta } from '../../lib/usePageMeta'
@@ -21,12 +21,18 @@ import {
 export function PackageDetailsPage() {
   const { id } = useParams()
   const content = usePublicContent()
-  const { addPackageToCart, openCart } = useStore()
+  const { addPackageToCart, openCart, replaceCartLine } = useStore()
+  const location = useLocation()
+  const editState = location.state?.editLineId ? location.state : null
   const { toast } = useToast()
   const navigate = useNavigate()
-  const [selections, setSelections] = useState({ groups: {}, optional: {} })
-  const [quantity, setQuantity] = useState(1)
+  const [selections, setSelections] = useState(
+    () => editState?.selections || { groups: {}, optional: {} },
+  )
+  const [quantity, setQuantity] = useState(() => Math.min(99, Math.max(1, editState?.quantity || 1)))
   const [showErrors, setShowErrors] = useState(false)
+  const [highlightGroupId, setHighlightGroupId] = useState(null)
+  const groupRefs = useRef({})
 
   const pkg = useMemo(
     () => normalizePackage((content.packages || []).find((item) => item.id === id)),
@@ -41,12 +47,24 @@ export function PackageDetailsPage() {
     pkg?.descEn || 'AGUS package details and item selection.',
   )
 
+  const firstIncompleteGroup = pkg?.selectionGroups.find((group) => {
+    const total = Object.values(selections.groups[group.id] || {}).reduce((sum, qty) => sum + qty, 0)
+    const { min, exact } = groupLimits(group)
+    return exact !== null ? total !== exact : total < min
+  })
+
+  useEffect(() => {
+    if (highlightGroupId && firstIncompleteGroup?.id !== highlightGroupId) {
+      setHighlightGroupId(null)
+    }
+  }, [highlightGroupId, firstIncompleteGroup])
+
   if (!pkg) {
     return (
       <div className="site-container py-16">
         <EmptyState
           title="Package not found"
-          description="This package may have been removed or is not published yet."
+          description="This package is not available right now. Please browse the menu for other offers."
           action={
             <Link to="/menu" className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white">
               Back to menu
@@ -91,42 +109,79 @@ export function PackageDetailsPage() {
     if (!visibility.orderable) return
     if (!validation.ok) {
       setShowErrors(true)
+      if (firstIncompleteGroup) {
+        setHighlightGroupId(firstIncompleteGroup.id)
+        requestAnimationFrame(() => {
+          const el = groupRefs.current[firstIncompleteGroup.id]
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          el?.querySelector('[data-group-heading]')?.focus({ preventScroll: true })
+        })
+      }
       return
     }
     const line = buildPackageSnapshot(pkg, selections, quantity, foodsById)
-    if (line && addPackageToCart(line)) {
+    if (!line) return
+    if (editState) {
+      replaceCartLine(editState.editLineId, line)
+      toast({
+        type: 'success',
+        title: 'Package updated',
+        description: `${pkg.nameEn} × ${quantity} · ${formatSAR(line.packageSnapshot.total)}`,
+      })
+    } else if (addPackageToCart(line)) {
       toast({
         type: 'success',
         title: 'Package added to your order',
         description: `${pkg.nameEn} × ${quantity} · ${formatSAR(line.packageSnapshot.total)}`,
       })
+    } else {
+      return
+    }
+    // Same pattern as the floating cart: phones go to the cart page,
+    // tablet/desktop open the drawer over the menu.
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      navigate('/cart')
+    } else {
       openCart()
       navigate('/menu')
     }
   }
 
+  const addLabel = !visibility.orderable
+    ? visibility.expired
+      ? 'Expired / Not Available'
+      : 'Not Available Now'
+    : editState
+      ? 'Update Package'
+      : 'Add to Order'
+
   return (
     <div className="bg-background">
       <section className="border-b border-border bg-surface">
         <div className="site-container py-8 md:py-12">
-          <Link to="/menu" className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition hover:text-primary">
+          <Link to="/menu" className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-muted transition hover:text-primary focus-ring">
             <ArrowLeft className="h-3.5 w-3.5" /> Back to menu
           </Link>
           <div className="mt-5 grid gap-8 lg:grid-cols-2">
             <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
-              <FoodImage src={pkg.image} alt={pkg.nameEn} className="aspect-[4/3] h-full w-full object-cover" iconClassName="h-12 w-12" />
+              <FoodImage src={pkg.image} sizes="(max-width: 1023px) 100vw, 50vw" alt={pkg.nameEn} className="aspect-[4/3] h-full w-full object-cover" iconClassName="h-12 w-12" />
               {pkg.promo.badgeEn ? (
                 <span className="absolute left-4 top-4 rounded-full bg-primary px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
                   {pkg.promo.badgeEn}
+                  {pkg.promo.badgeAr ? (
+                    <span lang="ar" dir="rtl" className="arabic ml-1.5 normal-case tracking-normal">
+                      {pkg.promo.badgeAr}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
             </div>
             <div>
               <p className="eyebrow">Package</p>
               <h1 className="mt-2 font-display text-4xl font-semibold leading-tight text-foreground">{pkg.nameEn}</h1>
-              <p className="arabic mt-1 text-right text-2xl font-semibold text-foreground/70" dir="rtl">{pkg.nameAr}</p>
+              <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-2xl font-semibold text-foreground/70">{pkg.nameAr}</p>
               {pkg.descEn ? <p className="mt-4 text-sm leading-7 text-muted">{pkg.descEn}</p> : null}
-              {pkg.descAr ? <p className="arabic mt-2 text-right text-sm leading-7 text-muted" dir="rtl">{pkg.descAr}</p> : null}
+              {pkg.descAr ? <p lang="ar" dir="rtl" className="arabic mt-2 text-right text-sm leading-7 text-muted">{pkg.descAr}</p> : null}
               <p className="price mt-5 text-3xl font-bold text-primary">{formatSAR(pkg.price)}</p>
               {pkg.pricingMode === 'quantity' && pkg.quantityTiers.length ? (
                 <ul className="mt-2 space-y-1 text-xs text-muted">
@@ -138,7 +193,7 @@ export function PackageDetailsPage() {
               {pkg.promo.showOnDetails && pkg.promo.messageEn ? (
                 <p className="mt-4 rounded-xl bg-primary-soft px-4 py-3 text-sm font-medium leading-6 text-foreground">
                   {pkg.promo.messageEn}
-                  {pkg.promo.messageAr ? <span className="arabic block text-right" dir="rtl">{pkg.promo.messageAr}</span> : null}
+                  {pkg.promo.messageAr ? <span lang="ar" dir="rtl" className="arabic block text-right">{pkg.promo.messageAr}</span> : null}
                 </p>
               ) : null}
               {validity ? (
@@ -162,7 +217,7 @@ export function PackageDetailsPage() {
           {pkg.fixedItemsEnabled && pkg.fixedItems.length ? (
             <div>
               <h2 className="font-display text-2xl font-semibold">Included Items</h2>
-              <p className="arabic text-right text-base text-muted" dir="rtl">الأصناف المشمولة</p>
+              <p lang="ar" dir="rtl" className="arabic text-right text-base text-muted">الأصناف المشمولة</p>
               <ul className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card px-4">
                 {calc.fixedLines.map((line) => (
                   <li key={line.foodId} className="flex items-center justify-between py-3 text-sm">
@@ -178,17 +233,44 @@ export function PackageDetailsPage() {
             const chosen = selections.groups[group.id] || {}
             const total = Object.values(chosen).reduce((sum, qty) => sum + qty, 0)
             const { min, max, exact } = groupLimits(group)
+            const incomplete = firstIncompleteGroup?.id === group.id
             return (
-              <div key={group.id}>
+              <div
+                key={group.id}
+                ref={(el) => {
+                  groupRefs.current[group.id] = el
+                }}
+                className={cn(
+                  'scroll-mt-40 rounded-3xl transition',
+                  showErrors && highlightGroupId === group.id &&
+                    'outline outline-2 outline-offset-4 outline-red-400 dark:outline-red-500',
+                )}
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-display text-2xl font-semibold">{group.nameEn}</h2>
+                  <h2 data-group-heading tabIndex={-1} className="font-display text-2xl font-semibold outline-none">
+                    {group.nameEn}
+                  </h2>
                   <span className="text-xs font-semibold text-muted">
                     {exact !== null ? `Choose exactly ${exact}` : `Choose ${min}–${max === Infinity ? '∞' : max}`}
                     {group.allowRepeat ? ` · repeats allowed${group.repeatLimit ? ` (max ${group.repeatLimit} each)` : ''}` : ' · no repeats'}
                     {' · '}{total} selected
                   </span>
                 </div>
-                {group.nameAr ? <p className="arabic text-right text-base text-muted" dir="rtl">{group.nameAr}</p> : null}
+                {group.nameAr ? (
+                  <p lang="ar" dir="rtl" className="arabic text-right text-base text-muted">
+                    {group.nameAr}
+                  </p>
+                ) : null}
+                {showErrors && incomplete ? (
+                  <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                    {exact !== null
+                      ? `Please choose exactly ${exact} (${total} selected so far).`
+                      : `Please choose at least ${min} (${total} selected so far).`}{' '}
+                    <span lang="ar" dir="rtl" className="arabic">
+                      يرجى إكمال الاختيار في هذا القسم.
+                    </span>
+                  </p>
+                ) : null}
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {(group.items || []).map((item) => {
                     const food = foodsById[item.foodId]
@@ -202,10 +284,10 @@ export function PackageDetailsPage() {
                           count ? 'border-primary/50 shadow-soft' : 'border-border',
                         )}
                       >
-                        <FoodImage src={food.image} alt={food.nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
+                        <FoodImage src={food.image} sizes="56px" alt={food.nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-foreground">{food.nameEn}</p>
-                          <p className="arabic truncate text-right text-xs text-muted" dir="rtl">{food.nameAr}</p>
+                          <p lang="ar" dir="rtl" className="arabic truncate text-right text-xs text-muted">{food.nameAr}</p>
                           {Number(item.extraCharge) > 0 ? (
                             <p className="price mt-0.5 text-xs font-semibold text-primary">+{formatSAR(item.extraCharge)}</p>
                           ) : (
@@ -215,6 +297,11 @@ export function PackageDetailsPage() {
                         <QtyStepper
                           value={count}
                           label={food.nameEn}
+                          disabled={!visibility.orderable}
+                          max={Math.min(
+                            group.allowRepeat ? group.repeatLimit || Infinity : 1,
+                            count + Math.max(0, max - total),
+                          )}
                           onChange={(next) => setGroupQty(group, item.foodId, next)}
                         />
                       </div>
@@ -235,14 +322,21 @@ export function PackageDetailsPage() {
                   if (!food) return null
                   return (
                     <div key={item.id || item.foodId} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                      <FoodImage src={food.image} alt={food.nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
+                      <FoodImage src={food.image} sizes="56px" alt={food.nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-foreground">{food.nameEn}</p>
+                        {food.nameAr ? (
+                          <p lang="ar" dir="rtl" className="arabic truncate text-right text-xs text-muted">
+                            {food.nameAr}
+                          </p>
+                        ) : null}
                         <p className="price mt-0.5 text-xs font-semibold text-primary">+{formatSAR(item.extraCharge)}</p>
                       </div>
                       <QtyStepper
                         value={selections.optional[item.foodId] || 0}
                         label={food.nameEn}
+                        disabled={!visibility.orderable}
+                        max={item.maxQty || Infinity}
                         onChange={(next) => setOptionalQty(item, next)}
                       />
                     </div>
@@ -300,7 +394,7 @@ export function PackageDetailsPage() {
           <h2 className="font-display text-xl font-semibold">Your Package</h2>
           <div className="mt-4 flex items-center justify-between">
             <span className="text-sm text-muted">Quantity</span>
-            <QtyStepper value={quantity} label="package quantity" min={1} onChange={(next) => setQuantity(Math.max(1, next))} />
+            <QtyStepper value={quantity} label="package quantity" min={1} max={99} disabled={!visibility.orderable} onChange={(next) => setQuantity(Math.min(99, Math.max(1, next)))} />
           </div>
           <dl className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
             <div className="flex justify-between"><dt className="text-muted">Package price</dt><dd className="price font-semibold">{formatSAR(calc.baseUnitPrice)}</dd></div>
@@ -334,44 +428,90 @@ export function PackageDetailsPage() {
             disabled={!visibility.orderable}
             onClick={handleAdd}
             className={cn(
-              'mt-5 flex h-12 w-full items-center justify-center rounded-xl text-sm font-semibold transition focus-ring',
+              'mt-5 hidden h-12 w-full items-center justify-center rounded-xl text-sm font-semibold transition focus-ring lg:flex',
               visibility.orderable
                 ? 'bg-primary text-white hover:bg-primary-hover'
                 : 'cursor-not-allowed bg-surface text-muted',
             )}
           >
-            {visibility.orderable ? 'Add to Order' : visibility.expired ? 'Expired / Not Available' : 'Not Available Now'}
+            {addLabel}
           </button>
           {!validation.ok && visibility.orderable ? (
             <p className="mt-2 text-center text-[11px] text-muted">Complete your selections to add this package.</p>
           ) : null}
         </aside>
       </section>
+
+      {/* Mobile sticky price/Add bar: always in thumb reach, with the
+          first problem shown right above it instead of off-screen. */}
+      <div aria-hidden="true" className="h-[calc(6.5rem+env(safe-area-inset-bottom))] lg:hidden" />
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+        {showErrors && !validation.ok ? (
+          <p role="alert" className="mb-2 text-[13px] font-medium leading-5 text-red-700 dark:text-red-300">
+            {validation.errors[0]}
+          </p>
+        ) : null}
+        <div className="flex items-center gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-muted">
+              Total · {quantity} × package
+            </p>
+            <p className="price text-xl font-bold leading-tight text-primary">{formatSAR(calc.total)}</p>
+          </div>
+          <button
+            type="button"
+            disabled={!visibility.orderable}
+            onClick={handleAdd}
+            className={cn(
+              'flex h-12 min-h-12 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition focus-ring',
+              visibility.orderable
+                ? 'bg-primary text-white hover:bg-primary-hover'
+                : 'cursor-not-allowed bg-surface text-muted',
+            )}
+          >
+            {addLabel}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
 
-function QtyStepper({ value, onChange, label, min = 0 }) {
+function QtyStepper({ value, onChange, label, min = 0, max = Infinity, disabled = false }) {
+  const atMax = value >= max
+  const btn =
+    'flex h-11 w-11 items-center justify-center text-muted transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-35 focus-ring'
   return (
-    <div className="inline-flex shrink-0 items-center rounded-xl border border-border bg-card">
-      <button
-        type="button"
-        aria-label={`Decrease ${label}`}
-        disabled={value <= min}
-        onClick={() => onChange(value - 1)}
-        className="flex h-10 w-9 items-center justify-center text-muted transition hover:text-primary disabled:opacity-40 focus-ring"
-      >
-        <Minus className="h-3.5 w-3.5" />
-      </button>
-      <span aria-live="polite" className="min-w-7 text-center text-sm font-semibold tabular-nums">{value}</span>
-      <button
-        type="button"
-        aria-label={`Increase ${label}`}
-        onClick={() => onChange(value + 1)}
-        className="flex h-10 w-9 items-center justify-center text-muted transition hover:text-primary focus-ring"
-      >
-        <Plus className="h-3.5 w-3.5" />
-      </button>
+    <div className="shrink-0">
+      <div className="inline-flex items-center rounded-xl border border-border bg-card">
+        <button
+          type="button"
+          aria-label={`Decrease ${label}`}
+          disabled={disabled || value <= min}
+          onClick={() => onChange(value - 1)}
+          className={btn}
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+        <span aria-live="polite" className="min-w-7 text-center text-sm font-semibold tabular-nums">
+          {value}
+        </span>
+        <button
+          type="button"
+          aria-label={`Increase ${label}`}
+          disabled={disabled || atMax}
+          title={atMax && Number.isFinite(max) ? 'Maximum reached' : undefined}
+          onClick={() => onChange(value + 1)}
+          className={btn}
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+      {atMax && Number.isFinite(max) && value > 0 ? (
+        <p role="status" className="mt-1 text-center text-[11px] font-medium text-muted">
+          Maximum reached
+        </p>
+      ) : null}
     </div>
   )
 }

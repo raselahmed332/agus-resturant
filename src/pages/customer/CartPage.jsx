@@ -24,7 +24,7 @@ export function CartPage() {
             <PlateCutleryIcon className="h-7 w-7 text-primary" />
             Your Cart
           </h1>
-          <p className="arabic mt-1 text-right text-xl font-semibold text-foreground/65">سلتك</p>
+          <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-xl font-semibold text-foreground/65">سلتك</p>
           <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
             Review your dishes, adjust quantities, then prepare the order to present to your waiter.
           </p>

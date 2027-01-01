@@ -4,6 +4,7 @@ import { SiteHeader } from '../../components/customer/SiteHeader'
 import { SiteFooter } from '../../components/customer/SiteFooter'
 import { FloatingCart } from '../../components/customer/FloatingCart'
 import { CartDrawer } from '../../components/customer/CartDrawer'
+import { UndoToastHost } from '../../components/customer/common'
 import { useStore } from '../../store/AppStore'
 import { Button } from '../../components/ui/button'
 import { useToast } from '../../components/ui/toast'
@@ -25,14 +26,14 @@ function DraftPreviewBar() {
           <Link
             to="/admin/homepage"
             onClick={closeCart}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/20 px-2.5 text-[11px] font-medium text-white/80 transition hover:border-white/50 hover:text-white"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-medium text-white/80 transition hover:border-white/50 hover:text-white focus-ring"
           >
             <ArrowLeft className="h-3 w-3" />
             Back to admin
           </Link>
           <Button
             size="sm"
-            className="h-8 text-[11px]"
+            className="min-h-11 text-xs"
             onClick={() => {
               if (previewPage) {
                 const entry = publish(previewPage)
@@ -69,6 +70,7 @@ export function CustomerLayout() {
       {footerActive ? <SiteFooter /> : null}
       <FloatingCart />
       <CartDrawer />
+      <UndoToastHost />
     </div>
   )
 }

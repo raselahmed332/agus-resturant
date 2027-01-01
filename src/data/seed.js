@@ -394,11 +394,11 @@ const seedContent = {
   header: {
     logo: DEFAULT_LOGO,
     nav: [
-      { id: 'nav_home', label: 'Home', href: '/', active: true },
-      { id: 'nav_menu', label: 'Menu', href: '/menu', active: true },
-      { id: 'nav_about', label: 'About', href: '/#about', active: true },
-      { id: 'nav_branches', label: 'Branches', href: '/#branches', active: true },
-      { id: 'nav_contact', label: 'Contact', href: '/#contact', active: true },
+      { id: 'nav_home', label: 'Home', labelAr: 'الرئيسية', href: '/', active: true },
+      { id: 'nav_menu', label: 'Menu', labelAr: 'القائمة', href: '/menu', active: true },
+      { id: 'nav_about', label: 'About', labelAr: 'من نحن', href: '/#about', active: true },
+      { id: 'nav_branches', label: 'Branches', labelAr: 'الفروع', href: '/#branches', active: true },
+      { id: 'nav_contact', label: 'Contact', labelAr: 'التواصل', href: '/#contact', active: true },
     ],
     showThemeToggle: true,
     showHistory: true,

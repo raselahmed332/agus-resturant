@@ -64,6 +64,7 @@ export function AboutSection({ content }) {
               src={data.image}
               alt="AGUS kitchen craftsmanship"
               loading="lazy"
+              sizes="(min-width: 1024px) 50vw, 100vw"
               className="aspect-[4/5] w-full object-cover sm:aspect-[5/4] lg:aspect-[4/5]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
@@ -79,11 +80,11 @@ export function AboutSection({ content }) {
           <h2 className="mt-3 text-balance font-display text-3xl font-semibold leading-tight text-foreground sm:text-4xl lg:text-[44px]">
             {data.headingEn}
           </h2>
-          <p className="arabic mt-2 text-right text-xl font-semibold text-foreground/75 sm:text-2xl">
+          <p lang="ar" dir="rtl" className="arabic mt-2 text-right text-xl font-semibold text-foreground/75 sm:text-2xl">
             {data.headingAr}
           </p>
           <p className="mt-5 text-pretty text-sm leading-7 text-muted sm:text-[15px]">{data.descriptionEn}</p>
-          <p className="arabic mt-3 text-right text-sm leading-8 text-muted" dir="rtl">
+          <p lang="ar" dir="rtl" className="arabic mt-3 text-right text-sm leading-8 text-muted">
             {data.descriptionAr}
           </p>
           <div className="mt-7">
@@ -92,6 +93,11 @@ export function AboutSection({ content }) {
               className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white transition hover:bg-primary-hover"
             >
               {data.buttonTextEn || 'Discover Our Story'}
+              {data.buttonTextAr ? (
+                <span lang="ar" dir="rtl" className="arabic text-[13px] opacity-85">
+                  {data.buttonTextAr}
+                </span>
+              ) : null}
               <ArrowRight className="h-4 w-4" />
             </AppLink>
           </div>
@@ -140,6 +146,7 @@ export function CtaSection({ section }) {
               src={data.image}
               alt=""
               loading="lazy"
+              sizes="100vw"
               className="absolute inset-0 h-full w-full object-cover opacity-35"
             />
           ) : null}
@@ -151,20 +158,25 @@ export function CtaSection({ section }) {
             <h2 className="mt-3 text-balance font-display text-3xl font-semibold leading-tight sm:text-4xl">
               {data.headingEn || 'A table worth slowing down for'}
             </h2>
-            <p className="arabic mt-2 text-right text-lg font-semibold text-white/80">
+            <p lang="ar" dir="rtl" className="arabic mt-2 text-right text-lg font-semibold text-white/80">
               {data.headingAr || 'طاولة تستحق التوقف عندها'}
             </p>
             <p className="mt-4 max-w-xl text-sm leading-7 text-white/65">{data.descriptionEn}</p>
             {data.descriptionAr ? (
-              <p className="arabic mt-2 max-w-xl text-right text-sm leading-7 text-white/55">
+              <p lang="ar" dir="rtl" className="arabic mt-2 max-w-xl text-right text-sm leading-7 text-white/55">
                 {data.descriptionAr}
               </p>
             ) : null}
             <AppLink
               href={data.buttonLink || '/menu'}
-              className="mt-7 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white transition hover:bg-primary-hover"
+              className="mt-7 inline-flex h-11 min-h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white transition hover:bg-primary-hover focus-ring"
             >
               {data.buttonTextEn || 'Explore Menu'}
+              {data.buttonTextAr ? (
+                <span lang="ar" dir="rtl" className="arabic text-[13px] opacity-85">
+                  {data.buttonTextAr}
+                </span>
+              ) : null}
               <ArrowRight className="h-4 w-4" />
             </AppLink>
           </div>
@@ -195,6 +207,7 @@ export function QuoteSection({ section }) {
                 src={data.image}
                 alt=""
                 loading="lazy"
+                sizes="(min-width: 768px) 45vw, 100vw"
                 className="aspect-[4/3] w-full object-cover md:aspect-[5/6]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
@@ -207,7 +220,7 @@ export function QuoteSection({ section }) {
               “{data.quoteEn || 'Simplicity, prepared with care, is the truest luxury.'}”
             </blockquote>
             {data.quoteAr ? (
-              <p className="arabic mt-4 text-right text-lg leading-8 text-muted">
+              <p lang="ar" dir="rtl" className="arabic mt-4 text-right text-lg leading-8 text-muted">
                 «{data.quoteAr}»
               </p>
             ) : null}

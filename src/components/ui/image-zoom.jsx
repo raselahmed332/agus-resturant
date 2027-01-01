@@ -37,12 +37,15 @@ function clampOffset(offset, scale, frame, image) {
   return { x: clamp(offset.x, -maxX, maxX), y: clamp(offset.y, -maxY, maxY) }
 }
 
-export function ImageZoomDialog({ open, src, alt = 'Menu image', onClose }) {
+export function ImageZoomDialog({ open, src, srcSet, sizes, alt = 'Menu image', onClose }) {
   if (!open || !src) return null
-  return createPortal(<ImageZoomViewer src={src} alt={alt} onClose={onClose} />, document.body)
+  return createPortal(
+    <ImageZoomViewer src={src} srcSet={srcSet} sizes={sizes} alt={alt} onClose={onClose} />,
+    document.body,
+  )
 }
 
-function ImageZoomViewer({ src, alt, onClose }) {
+function ImageZoomViewer({ src, srcSet, sizes, alt, onClose }) {
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [interacting, setInteracting] = useState(false)
@@ -254,17 +257,17 @@ function ImageZoomViewer({ src, alt, onClose }) {
           type="button"
           onClick={onClose}
           aria-label="Close image viewer"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition hover:bg-white/20 focus-ring"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition hover:bg-white/20 focus-ring"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-2 sm:px-8">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center px-1 pb-1 sm:px-4">
         <div
           ref={frameRef}
           className={cn(
-            'relative flex h-full w-full max-w-6xl touch-pan-y select-none items-center justify-center overflow-hidden',
+            'relative flex h-full w-full max-w-[min(98vw,1440px)] touch-pan-y select-none items-center justify-center overflow-hidden',
             scale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in',
           )}
           style={{ touchAction: scale > 1 ? 'none' : 'pan-y' }}
@@ -276,6 +279,8 @@ function ImageZoomViewer({ src, alt, onClose }) {
           <img
             ref={imageRef}
             src={src}
+            srcSet={srcSet}
+            sizes={sizes || '100vw'}
             alt={alt}
             draggable={false}
             onDragStart={(event) => event.preventDefault()}
@@ -287,8 +292,11 @@ function ImageZoomViewer({ src, alt, onClose }) {
           />
         </div>
         {scale === 1 ? (
-          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-medium text-white/75 backdrop-blur">
-            Pinch to zoom · Double-tap to zoom
+          <span className="pointer-events-none absolute bottom-4 left-1/2 w-max max-w-[92vw] -translate-x-1/2 rounded-full bg-black/60 px-3.5 py-2 text-center text-xs font-medium text-white/85 backdrop-blur">
+            Pinch or double-tap to zoom ·{' '}
+            <span lang="ar" dir="rtl">
+              قرّب بإصبعين أو انقر مرتين للتكبير
+            </span>
           </span>
         ) : null}
       </div>
@@ -299,7 +307,7 @@ function ImageZoomViewer({ src, alt, onClose }) {
             type="button"
             onClick={() => zoomTo(scaleRef.current * 0.8)}
             aria-label="Zoom out"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40 focus-ring"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40 focus-ring"
             disabled={scale <= MIN_SCALE}
           >
             <Minus className="h-4 w-4" />
@@ -311,7 +319,7 @@ function ImageZoomViewer({ src, alt, onClose }) {
             type="button"
             onClick={() => zoomTo(scaleRef.current * 1.25)}
             aria-label="Zoom in"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40 focus-ring"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40 focus-ring"
             disabled={scale >= MAX_SCALE}
           >
             <Plus className="h-4 w-4" />
@@ -321,13 +329,18 @@ function ImageZoomViewer({ src, alt, onClose }) {
             type="button"
             onClick={reset}
             aria-label="Reset zoom"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40 focus-ring"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40 focus-ring"
             disabled={scale === 1}
           >
             <RotateCcw className="h-4 w-4" />
           </button>
         </div>
-        <p className="text-center text-[11px] text-white/55">Drag to pan when zoomed · Scroll to zoom</p>
+        <p className="text-center text-xs text-white/65">
+          Drag to pan when zoomed · Scroll to zoom ·{' '}
+          <span lang="ar" dir="rtl">
+            اسحب للتحريك عند التكبير
+          </span>
+        </p>
       </div>
     </div>
   )

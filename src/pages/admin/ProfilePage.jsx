@@ -117,8 +117,8 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <Field label="Full name" error={infoErrors.name} required>
-                  <Input
+                <Field label="Full name" error={infoErrors.name} required htmlFor="profile-name">
+                  <Input id="profile-name"
                     value={info.name}
                     onChange={(event) => setInfo((prev) => ({ ...prev, name: event.target.value }))}
                     autoComplete="name"
@@ -126,8 +126,8 @@ export function ProfilePage() {
                 </Field>
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Email address" error={infoErrors.email} required>
-                    <Input
+                  <Field label="Email address" error={infoErrors.email} required htmlFor="profile-email">
+                    <Input id="profile-email"
                       type="email"
                       value={info.email}
                       onChange={(event) => setInfo((prev) => ({ ...prev, email: event.target.value }))}
@@ -135,8 +135,8 @@ export function ProfilePage() {
                       dir="ltr"
                     />
                   </Field>
-                  <Field label="Phone">
-                    <Input
+                  <Field label="Phone" htmlFor="profile-phone">
+                    <Input id="profile-phone"
                       value={info.phone}
                       onChange={(event) => setInfo((prev) => ({ ...prev, phone: event.target.value }))}
                       autoComplete="tel"
@@ -169,8 +169,8 @@ export function ProfilePage() {
             </CardHeader>
             <CardContent>
               <form onSubmit={savePassword} className="space-y-4" noValidate>
-                <Field label="Current password" error={passwordErrors.current} required>
-                  <Input
+                <Field label="Current password" error={passwordErrors.current} required htmlFor="profile-current-password">
+                  <Input id="profile-current-password"
                     type="password"
                     value={passwords.current}
                     onChange={(event) => setPasswords((prev) => ({ ...prev, current: event.target.value }))}
@@ -178,16 +178,16 @@ export function ProfilePage() {
                   />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="New password" error={passwordErrors.next} required hint="At least 6 characters.">
-                    <Input
+                  <Field label="New password" error={passwordErrors.next} required htmlFor="profile-new-password" hint="At least 6 characters.">
+                    <Input id="profile-new-password"
                       type="password"
                       value={passwords.next}
                       onChange={(event) => setPasswords((prev) => ({ ...prev, next: event.target.value }))}
                       autoComplete="new-password"
                     />
                   </Field>
-                  <Field label="Confirm new password" error={passwordErrors.confirm} required>
-                    <Input
+                  <Field label="Confirm new password" error={passwordErrors.confirm} required htmlFor="profile-confirm-password">
+                    <Input id="profile-confirm-password"
                       type="password"
                       value={passwords.confirm}
                       onChange={(event) => setPasswords((prev) => ({ ...prev, confirm: event.target.value }))}

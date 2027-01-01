@@ -1,0 +1,13 @@
+# AGUS Restaurant
+# Note: on GitHub Pages this file lives under /agus-resturant/, and most
+# crawlers only read robots.txt at the domain root — the admin noindex is
+# therefore also enforced per-route in the app (useRouteMeta). This file
+# becomes fully effective if the site moves to its own domain root.
+User-agent: *
+Allow: /agus-resturant/
+Disallow: /agus-resturant/admin
+Disallow: /agus-resturant/cart
+Disallow: /agus-resturant/history
+Disallow: /agus-resturant/order/
+
+Sitemap: https://raselahmed332.github.io/agus-resturant/sitemap.xml

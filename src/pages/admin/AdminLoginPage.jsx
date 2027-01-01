@@ -146,7 +146,7 @@ export function AdminLoginPage() {
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted hover:text-foreground"
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:text-foreground"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -168,7 +168,7 @@ export function AdminLoginPage() {
 
             <Link
               to="/"
-              className="mt-6 inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-primary"
+              className="mt-6 inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-primary"
             >
               <ArrowRight className="h-3.5 w-3.5 rotate-180" />
               Return to customer website

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Building2,
+  Download,
   Globe2,
   Palette,
   Plus,
@@ -8,10 +10,13 @@ import {
   Search,
   Share2,
   Trash2,
+  Upload,
 } from 'lucide-react'
 import { useStore } from '../../store/AppStore'
 import { usePageMeta } from '../../lib/usePageMeta'
 import { AdminNote, AdminPageHeader, PublishBar } from '../../components/admin/common'
+import { toastTouchedPages, validateOptionalUrl } from '../../components/admin/editors/editorUtils'
+import { Dialog } from '../../components/ui/dialog'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card'
 import { Field, Input, Select, Textarea } from '../../components/ui/input'
@@ -32,23 +37,41 @@ const themeOptions = [
 const socialPlatforms = ['Instagram', 'X', 'Facebook', 'TikTok']
 
 export function SettingsPage() {
-  const { working, updateDraft, resetDemoData } = useStore()
+  const { working, updateDraft, resetDemoData, exportData, importData } = useStore()
   const { toast } = useToast()
   const confirm = useConfirm()
-  const [resetting, setResetting] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetText, setResetText] = useState('')
+  const [backupDownloaded, setBackupDownloaded] = useState(false)
+  const importRef = useRef(null)
   usePageMeta('Website Settings — AGUS Admin')
 
   const settings = working.settings
   const socials = settings.socials || []
 
   const update = (patch, label = 'Website settings') => {
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         draft.settings = { ...draft.settings, ...patch }
         if (patch.logo !== undefined) setGlobalLogo(draft, patch.logo)
       },
       { type: 'settings', label },
     )
+    toastTouchedPages(toast, touched, ['settings'])
+  }
+
+  // The logo must never be removed (the site would lose its brand mark).
+  // ImageField's Remove button calls onChange('') — refuse it here.
+  const updateLogo = (value) => {
+    if (!value) {
+      toast({
+        type: 'warning',
+        title: 'Logo cannot be removed',
+        description: 'The website needs its logo. Upload a replacement, or use Reset to restore the original AGUS logo.',
+      })
+      return
+    }
+    update({ logo: value }, 'Website logo')
   }
 
   const updateContact = (patch) => {
@@ -84,7 +107,14 @@ export function SettingsPage() {
     toast({ type: 'success', title: 'Social profile added' })
   }
 
-  const removeSocial = (social) => {
+  const removeSocial = async (social) => {
+    const ok = await confirm({
+      title: `Remove ${social.label}?`,
+      description: 'This removes the social profile from the Website Settings draft.',
+      confirmLabel: 'Remove profile',
+      destructive: true,
+    })
+    if (!ok) return
     updateDraft(
       (draft) => {
         draft.settings.socials = (draft.settings.socials || []).filter((item) => item.id !== social.id)
@@ -93,22 +123,53 @@ export function SettingsPage() {
     )
   }
 
-  const handleReset = async () => {
+  const downloadBackup = () => {
+    const blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `agus-backup-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+    setBackupDownloaded(true)
+    toast({ type: 'success', title: 'Backup downloaded', description: 'Keep this JSON file safe — you can import it below to restore everything.' })
+  }
+
+  const handleImport = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    let data
+    try {
+      data = JSON.parse(await file.text())
+    } catch {
+      toast({ type: 'error', title: 'Import failed', description: 'That file is not a valid AGUS backup JSON.' })
+      return
+    }
     const ok = await confirm({
-      title: 'Reset demo data?',
+      title: 'Import this backup?',
       description:
-        'This restores the original demo homepage, menu, branches, footer and settings. Any unpublished draft is discarded. Your theme, admin profile, cart and order history are not changed.',
-      confirmLabel: 'Reset demo data',
+        'This replaces ALL published content, every page draft and the publishing history in this browser with the backup. Download a backup of the current data first if you may need it.',
+      confirmLabel: 'Import backup',
       destructive: true,
     })
     if (!ok) return
-    setResetting(true)
+    if (importData(data)) {
+      toast({ type: 'success', title: 'Backup imported', description: 'Published content, drafts and history were restored from the file.' })
+    } else {
+      toast({ type: 'error', title: 'Import failed', description: 'That file is not an AGUS backup (missing published content).' })
+    }
+  }
+
+  const handleReset = () => {
     resetDemoData()
-    setResetting(false)
+    setResetOpen(false)
+    setResetText('')
+    setBackupDownloaded(false)
     toast({
       type: 'success',
       title: 'Demo data reset',
-      description: 'The original demo content has been restored and published.',
+      description: 'Original demo content restored. All drafts and publishing history were cleared.',
     })
   }
 
@@ -135,13 +196,13 @@ export function SettingsPage() {
               <ImageField
                 label="Original AGUS logo"
                 value={settings.logo}
-                onChange={(value) => update({ logo: value }, 'Website logo')}
+                onChange={updateLogo}
                 defaultValue={DEFAULT_LOGO}
                 aspect="aspect-[3/1]"
-                hint="Keep the exact original AGUS logo. Uploading updates the header, footer and every page."
+                hint="Keep the exact original AGUS logo. This is the only place the logo is edited; uploading updates the header, footer and every page (publish Homepage and Footer too). The logo cannot be removed."
               />
-              <Field label="Site name" hint="Used in page titles and the admin panel.">
-                <Input value={settings.siteName} onChange={(event) => update({ siteName: event.target.value })} />
+              <Field label="Site name" hint="Used in page titles and the admin panel." htmlFor="settings-site-name">
+                <Input id="settings-site-name" value={settings.siteName} onChange={(event) => update({ siteName: event.target.value })} />
               </Field>
               <AdminNote tone="warning">
                 Never replace the AGUS logo with plain text or a different wordmark. This demo ships with a logo
@@ -161,9 +222,11 @@ export function SettingsPage() {
             <CardContent className="space-y-4">
               <Field
                 label="Default theme"
+                htmlFor="settings-default-theme"
                 hint="Visitors can always change the theme from the header. Their choice is saved in this browser."
               >
                 <Select
+                  id="settings-default-theme"
                   value={settings.defaultTheme || 'system'}
                   onChange={(event) => update({ defaultTheme: event.target.value }, 'Default theme')}
                 >
@@ -187,7 +250,7 @@ export function SettingsPage() {
                 <Globe2 className="h-4 w-4 text-primary" />
                 Contact details
               </CardTitle>
-              <CardDescription>Site-level contact information. Footer contact has its own editor.</CardDescription>
+              <CardDescription>Site-level contact details kept in Website Settings. The phone, email and address customers see in the footer are edited separately in the Footer editor.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -224,7 +287,12 @@ export function SettingsPage() {
                 </Field>
               </div>
               <AdminNote>
-                Demo contact details are placeholders. They are not verified restaurant contact information.
+                Demo contact details are placeholders. They are not verified restaurant contact information.{' '}
+                Looking for the contact column shown in the footer?{' '}
+                <Link to="/admin/footer" className="font-semibold text-primary hover:underline">
+                  Edit Footer contact
+                </Link>
+                .
               </AdminNote>
             </CardContent>
           </Card>
@@ -238,7 +306,7 @@ export function SettingsPage() {
                 </CardTitle>
                 <CardDescription>Site-level social links.</CardDescription>
               </div>
-              <Button size="sm" variant="secondary" onClick={addSocial}>
+              <Button size="sm" variant="secondary" className="min-h-10" onClick={addSocial}>
                 <Plus className="h-3.5 w-3.5" />
                 Add profile
               </Button>
@@ -267,7 +335,7 @@ export function SettingsPage() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Profile URL">
+                  <Field label="Profile URL" error={validateOptionalUrl(social.href) || undefined}>
                     <Input
                       value={social.href}
                       onChange={(event) => updateSocial(social.id, { href: event.target.value })}
@@ -285,7 +353,7 @@ export function SettingsPage() {
                       type="button"
                       aria-label={`Delete ${social.label}`}
                       onClick={() => removeSocial(social)}
-                      className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -298,8 +366,12 @@ export function SettingsPage() {
                 </p>
               ) : null}
               <AdminNote>
-                The footer displays the social links defined in the Footer editor. This list is a separate
-                site-level profile list.
+                These are site-level profiles kept in Settings. The social icons customers see in the footer come
+                from the{' '}
+                <Link to="/admin/footer" className="font-semibold text-primary hover:underline">
+                  Footer editor
+                </Link>{' '}
+                — edit them there to change the footer.
               </AdminNote>
             </CardContent>
           </Card>
@@ -351,12 +423,39 @@ export function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-xs leading-6 text-muted">
-                Reset restores the original homepage sections, menu, branches, footer and settings, and discards
-                any unpublished draft. Theme, admin profile, cart and order history are kept.
+                Reset replaces <span className="font-semibold text-foreground">all published content on every page</span>{' '}
+                (homepage, hero, menu, packages, branches, about, footer, settings), discards{' '}
+                <span className="font-semibold text-foreground">every unpublished page draft</span> and clears the{' '}
+                <span className="font-semibold text-foreground">publishing history</span>. Theme, admin profile,
+                cart and order history are kept. Download a backup first — after resetting, the backup is the only
+                way back.
               </p>
-              <Button variant="destructive-outline" onClick={handleReset} disabled={resetting} className="w-full">
+              <Button variant="secondary" onClick={downloadBackup} className="min-h-10 w-full">
+                <Download className="h-4 w-4" />
+                Download backup (JSON)
+              </Button>
+              <Button variant="secondary" onClick={() => importRef.current?.click()} className="min-h-10 w-full">
+                <Upload className="h-4 w-4" />
+                Import backup (JSON)
+              </Button>
+              <input
+                ref={importRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                aria-label="Import backup file"
+                onChange={handleImport}
+              />
+              <Button
+                variant="destructive-outline"
+                onClick={() => {
+                  setResetText('')
+                  setResetOpen(true)
+                }}
+                className="min-h-10 w-full"
+              >
                 <RotateCcw className="h-4 w-4" />
-                Reset demo data
+                Reset demo data…
               </Button>
               <AdminNote tone="warning">
                 This is a frontend demonstration only. All content lives in this browser's Local Storage; there is
@@ -386,6 +485,54 @@ export function SettingsPage() {
           </Card>
         </div>
       </div>
+
+      <Dialog
+        open={resetOpen}
+        onOpenChange={(open) => {
+          if (!open) setResetOpen(false)
+        }}
+        title="Reset ALL demo data?"
+        description="This cannot be undone without a backup file."
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" className="min-h-10" onClick={() => setResetOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              className="min-h-10"
+              disabled={resetText !== 'RESET'}
+              onClick={handleReset}
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reset everything
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-sm leading-6 text-muted">
+          <p>
+            This replaces <span className="font-semibold text-foreground">all published content on every page</span>,
+            discards <span className="font-semibold text-foreground">every unpublished draft</span> and clears the{' '}
+            <span className="font-semibold text-foreground">publishing history</span> in this browser. Theme, admin
+            profile, cart and order history are kept.
+          </p>
+          <Button variant="secondary" className="min-h-10 w-full" onClick={downloadBackup}>
+            <Download className="h-4 w-4" />
+            {backupDownloaded ? 'Backup downloaded — download again' : 'Download backup first (JSON)'}
+          </Button>
+          <Field label="Type RESET to confirm" htmlFor="reset-confirm">
+            <Input
+              id="reset-confirm"
+              value={resetText}
+              onChange={(event) => setResetText(event.target.value)}
+              placeholder="RESET"
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+      </Dialog>
     </div>
   )
 }

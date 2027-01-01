@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ArrowDown,
@@ -21,7 +21,7 @@ import { Switch } from '../../components/ui/switch'
 import { Badge } from '../../components/ui/badge'
 import { useToast } from '../../components/ui/toast'
 import { useConfirm } from '../../components/ui/confirm'
-import { moveInArray } from '../../components/admin/editors/editorUtils'
+import { moveInArray, toastTouchedPages, useDirtyDialogClose, validateOptionalUrl } from '../../components/admin/editors/editorUtils'
 import { uid } from '../../lib/utils'
 import { safeHttpsUrl } from '../../lib/storage'
 
@@ -78,7 +78,7 @@ export function BranchManagerPage() {
   const saveBranch = (form) => {
     const isNew = !form.id
     const id = form.id || uid('branch')
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         const next = {
           ...form,
@@ -99,6 +99,7 @@ export function BranchManagerPage() {
       { type: 'branch', label: form.nameEn || 'Branch details', action: isNew ? 'added' : 'updated' },
     )
     setDialogOpen(false)
+    toastTouchedPages(toast, touched, ['branches'])
     toast({
       type: 'success',
       title: isNew ? 'Branch added to draft' : 'Branch updated in draft',
@@ -143,7 +144,7 @@ export function BranchManagerPage() {
       confirmLabel: 'Delete branch',
     })
     if (!ok) return
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         draft.branchesList = draft.branchesList.filter((item) => item.id !== branch.id)
         draft.branches.branchIds = (draft.branches.branchIds || []).filter((id) => id !== branch.id)
@@ -151,6 +152,7 @@ export function BranchManagerPage() {
       { type: 'branch', label: branch.nameEn, action: 'deleted' },
     )
     toast({ type: 'success', title: 'Branch deleted', description: 'Publish to update the website.' })
+    toastTouchedPages(toast, touched, ['branches'])
   }
 
   return (
@@ -220,7 +222,7 @@ export function BranchManagerPage() {
                   aria-label={`Move ${branch.nameEn} up`}
                   disabled={index === 0}
                   onClick={() => move(branch, -1)}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
                 >
                   <ArrowUp className="h-4 w-4" />
                 </button>
@@ -229,14 +231,14 @@ export function BranchManagerPage() {
                   aria-label={`Move ${branch.nameEn} down`}
                   disabled={index === branches.length - 1}
                   onClick={() => move(branch, 1)}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-foreground disabled:opacity-30"
                 >
                   <ArrowDown className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => openEdit(branch)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
                 >
                   <Pencil className="h-3 w-3" />
                   Edit
@@ -251,7 +253,7 @@ export function BranchManagerPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Open directions for ${branch.nameEn}`}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-primary"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-primary"
                 >
                   <Navigation className="h-4 w-4" />
                 </a>
@@ -259,7 +261,7 @@ export function BranchManagerPage() {
                   type="button"
                   aria-label={`Delete ${branch.nameEn}`}
                   onClick={() => remove(branch)}
-                  className="rounded-md p-1.5 text-muted transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -296,12 +298,20 @@ export function BranchManagerPage() {
 function BranchDialog({ open, onOpenChange, branch, onSave }) {
   const [form, setForm] = useState(emptyBranch)
   const [errors, setErrors] = useState({})
+  const initialRef = useRef('')
 
   useEffect(() => {
     if (!open) return
-    setForm(branch ? { ...branch } : emptyBranch)
+    const initial = branch ? { ...branch } : emptyBranch
+    setForm(initial)
+    initialRef.current = JSON.stringify(initial)
     setErrors({})
   }, [open, branch])
+
+  const guardedClose = useDirtyDialogClose(
+    onOpenChange,
+    open && JSON.stringify(form) !== initialRef.current,
+  )
 
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }))
   const coords = `${Number(form.lat) || 0},${Number(form.lng) || 0}`
@@ -322,6 +332,7 @@ function BranchDialog({ open, onOpenChange, branch, onSave }) {
     if (form.directionsUrl?.trim() && !safeHttpsUrl(form.directionsUrl)) {
       nextErrors.directionsUrl = 'Directions URL must start with https:// (or leave it empty).'
     }
+    if (validateOptionalUrl(form.mapEmbed)) nextErrors.mapEmbed = validateOptionalUrl(form.mapEmbed)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     onSave({ ...form, nameEn: form.nameEn.trim(), phone: form.phone.trim() })
@@ -330,16 +341,16 @@ function BranchDialog({ open, onOpenChange, branch, onSave }) {
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={guardedClose}
       title={branch ? 'Edit branch' : 'Add branch'}
       description="This record is shared by Branch Management and the homepage Branches section."
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" className="min-h-10" onClick={() => guardedClose(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>{branch ? 'Save changes' : 'Add branch'}</Button>
+          <Button className="min-h-10" onClick={submit}>{branch ? 'Save changes' : 'Add branch'}</Button>
         </>
       }
     >
@@ -396,6 +407,7 @@ function BranchDialog({ open, onOpenChange, branch, onSave }) {
         </div>
         <Field
           label="Google Maps embed URL"
+          error={errors.mapEmbed}
           hint="Must start with https:// to be used on the website. Sample coordinates are not verified addresses."
         >
           <Input value={form.mapEmbed} onChange={(event) => set({ mapEmbed: event.target.value })} dir="ltr" />
@@ -411,7 +423,7 @@ function BranchDialog({ open, onOpenChange, branch, onSave }) {
             dir="ltr"
           />
         </Field>
-        <Button type="button" variant="secondary" size="sm" onClick={generateMap}>
+        <Button type="button" variant="secondary" size="sm" className="min-h-10" onClick={generateMap}>
           <Navigation className="h-3.5 w-3.5" />
           Regenerate map links from coordinates
         </Button>

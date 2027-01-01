@@ -62,8 +62,8 @@ export function HomePage() {
         <div className="site-container py-24">
           <EmptyState
             icon={LayoutTemplate}
-            title="No homepage sections are active"
-            description="Activate a section from the Admin Panel and publish it to see it here."
+            title="Welcome to AGUS Restaurant"
+            description="Explore our digital menu and prepare your order for your waiter."
             action={
               previewDraft ? (
                 <Link

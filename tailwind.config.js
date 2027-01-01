@@ -24,23 +24,27 @@ export default {
         'primary-hover': themed('--primary-hover'),
         'primary-soft': themed('--primary-soft'),
         'primary-bright': themed('--primary-bright'),
+        // Readable red for text/icons (bright in dark); fills keep `primary`.
+        'primary-text': themed('--primary-text'),
+        'border-strong': themed('--border-strong'),
         overlay: themed('--overlay'),
       },
       fontFamily: {
-        display: ['"Playfair Display"', 'Georgia', 'serif'],
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        arabic: ['Cairo', 'system-ui', 'sans-serif'],
+        display: ['"Playfair Display"', '"Playfair Fallback"', 'Georgia', 'serif'],
+        sans: ['Inter', '"Inter Fallback"', 'system-ui', 'sans-serif'],
+        arabic: ['Cairo', '"Cairo Fallback"', 'system-ui', 'sans-serif'],
       },
       maxWidth: {
         site: '1280px',
       },
       borderRadius: {
-        card: '16px',
+        card: 'var(--radius-card)',
+        control: 'var(--radius-control)',
       },
       boxShadow: {
-        soft: '0 8px 30px rgba(24, 16, 18, 0.07)',
-        lift: '0 18px 50px rgba(24, 16, 18, 0.12)',
-        drawer: '-20px 0 60px rgba(0, 0, 0, 0.18)',
+        soft: 'var(--shadow-soft)',
+        lift: 'var(--shadow-lift)',
+        drawer: 'var(--shadow-drawer)',
       },
       keyframes: {
         'fade-in': {

@@ -1,11 +1,43 @@
 import { Badge } from '../../components/ui/badge'
 
-export function BranchBadge() {
+export function BranchBadge({ branch }) {
   return (
-    <Badge variant="primary" className="gap-1">
+    <Badge variant="primary" className="gap-1.5">
       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-      AGUS Restaurant
+      {branch?.nameEn || 'AGUS Restaurant'}
+      {branch?.nameAr ? (
+        <span lang="ar" dir="rtl" className="arabic">
+          {branch.nameAr}
+        </span>
+      ) : null}
     </Badge>
+  )
+}
+
+export function OrderCode({ order }) {
+  if (!order?.code) return null
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 text-xs font-bold tracking-wide text-primary">
+      Order {order.code}
+      <span lang="ar" dir="rtl" className="arabic font-semibold">
+        رقم الطلب
+      </span>
+    </span>
+  )
+}
+
+export function OrderNote({ order }) {
+  if (!order?.note) return null
+  return (
+    <div className="mt-4 rounded-2xl border border-border bg-surface px-4 py-3 text-left">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">
+        Note for the waiter{' '}
+        <span lang="ar" dir="rtl" className="arabic normal-case tracking-normal">
+          ملاحظة للنادل
+        </span>
+      </p>
+      <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-foreground">{order.note}</p>
+    </div>
   )
 }
 
@@ -25,6 +57,11 @@ export function PackageSnapshotDetails({ item }) {
         <p key={`${line.foodId}-${index}`}>
           {line.label}: {line.nameEn} × {line.qty}
           {line.extraCharge ? ` (+SAR ${line.extraCharge})` : ''}
+          {line.nameAr ? (
+            <span lang="ar" dir="rtl" className="arabic float-right">
+              {line.nameAr}
+            </span>
+          ) : null}
         </p>
       ))}
       {(snapshot.appliedOffers || []).map((offer) => (
@@ -33,6 +70,11 @@ export function PackageSnapshotDetails({ item }) {
         </p>
       ))}
       {snapshot.promoMessageEn ? <p>{snapshot.promoMessageEn}</p> : null}
+      {snapshot.promoMessageAr ? (
+        <p lang="ar" dir="rtl" className="arabic text-right">
+          {snapshot.promoMessageAr}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -50,7 +92,7 @@ export function OrderTableNumber({ order }) {
       <span className="font-display text-3xl font-bold leading-none text-primary">
         {tableNumber}
       </span>
-      <span className="arabic text-sm font-semibold text-primary/80">طاولة</span>
+      <span lang="ar" dir="rtl" className="arabic text-sm font-semibold text-primary/80">طاولة</span>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, GalleryHorizontal, Monitor, Pencil, Plus, Smartphone, Trash2 } from 'lucide-react'
 import { useStore } from '../../../store/AppStore'
 import { useToast } from '../../ui/toast'
@@ -12,7 +12,7 @@ import { Badge } from '../../ui/badge'
 import { ImageField } from '../../ui/image-field'
 import { EmptyState } from '../../ui/empty-state'
 import { cn, publicAsset, uid } from '../../../lib/utils'
-import { moveInArray } from './editorUtils'
+import { moveInArray, toastTouchedPages, useDirtyDialogClose, validateLink } from './editorUtils'
 
 const blankSlide = {
   id: '',
@@ -65,7 +65,7 @@ export function HeroEditor({ content, autoNew = false }) {
       id: form.id || uid('slide'),
       order: isNew ? slides.length + 1 : form.order,
     }
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         const exists = draft.hero.slides.some((slide) => slide.id === nextSlide.id)
         draft.hero.slides = exists
@@ -79,6 +79,7 @@ export function HeroEditor({ content, autoNew = false }) {
       },
     )
     setDialogOpen(false)
+    toastTouchedPages(toast, touched, ['hero'])
     toast({
       type: 'success',
       title: isNew ? 'Slide added to draft' : 'Slide updated in draft',
@@ -117,7 +118,7 @@ export function HeroEditor({ content, autoNew = false }) {
       confirmLabel: 'Delete slide',
     })
     if (!ok) return
-    updateDraft(
+    const touched = updateDraft(
       (draft) => {
         draft.hero.slides = draft.hero.slides
           .filter((item) => item.id !== slide.id)
@@ -125,6 +126,7 @@ export function HeroEditor({ content, autoNew = false }) {
       },
       { type: 'hero', label: slide.headingEn || 'Hero slide', action: 'deleted' },
     )
+    toastTouchedPages(toast, touched, ['hero'])
     toast({ type: 'success', title: 'Slide deleted', description: 'Publish to update the live slider.' })
   }
 
@@ -142,7 +144,7 @@ export function HeroEditor({ content, autoNew = false }) {
                 {slides.length} total · {activeSlides.length} active. Order controls the live slider sequence.
               </CardDescription>
             </div>
-            <Button size="sm" onClick={openNew}>
+            <Button size="sm" className="min-h-10" onClick={openNew}>
               <Plus className="h-3.5 w-3.5" />
               Add slide
             </Button>
@@ -199,7 +201,7 @@ export function HeroEditor({ content, autoNew = false }) {
                         aria-label="Move slide up"
                         disabled={index === 0}
                         onClick={() => move(slide, -1)}
-                        className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                       >
                         <ArrowUp className="h-4 w-4" />
                       </button>
@@ -208,14 +210,14 @@ export function HeroEditor({ content, autoNew = false }) {
                         aria-label="Move slide down"
                         disabled={index === slides.length - 1}
                         onClick={() => move(slide, 1)}
-                        className="rounded-md p-1.5 text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-card hover:text-foreground disabled:opacity-30"
                       >
                         <ArrowDown className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => openEdit(slide)}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary-soft px-2.5 text-[11px] font-semibold text-primary transition hover:bg-primary hover:text-white"
                       >
                         <Pencil className="h-3 w-3" />
                         Edit
@@ -224,7 +226,7 @@ export function HeroEditor({ content, autoNew = false }) {
                         type="button"
                         aria-label="Delete slide"
                         onClick={() => remove(slide)}
-                        className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -249,7 +251,7 @@ export function HeroEditor({ content, autoNew = false }) {
               aria-label="Desktop preview"
               onClick={() => setDevice('desktop')}
               className={cn(
-                'rounded-md p-1.5 transition',
+                'flex h-10 w-10 items-center justify-center rounded-md transition',
                 device === 'desktop' ? 'bg-card text-primary shadow-sm' : 'text-muted',
               )}
             >
@@ -260,7 +262,7 @@ export function HeroEditor({ content, autoNew = false }) {
               aria-label="Mobile preview"
               onClick={() => setDevice('mobile')}
               className={cn(
-                'rounded-md p-1.5 transition',
+                'flex h-10 w-10 items-center justify-center rounded-md transition',
                 device === 'mobile' ? 'bg-card text-primary shadow-sm' : 'text-muted',
               )}
             >
@@ -307,11 +309,15 @@ export function HeroEditor({ content, autoNew = false }) {
                       type="button"
                       aria-label={`Preview slide ${index + 1}`}
                       onClick={() => setPreviewIndex(index)}
-                      className={cn(
-                        'h-1.5 rounded-full transition-all',
-                        index === previewIndex ? 'w-6 bg-primary' : 'w-2 bg-border',
-                      )}
-                    />
+                      className="flex h-10 w-10 items-center justify-center rounded-full"
+                    >
+                      <span
+                        className={cn(
+                          'h-1.5 rounded-full transition-all',
+                          index === previewIndex ? 'w-6 bg-primary' : 'w-2 bg-border',
+                        )}
+                      />
+                    </button>
                   ))}
                 </div>
               ) : null}
@@ -342,12 +348,20 @@ export function HeroEditor({ content, autoNew = false }) {
 function SlideDialog({ open, onOpenChange, editing, onSave }) {
   const [form, setForm] = useState(blankSlide)
   const [errors, setErrors] = useState({})
+  const initialRef = useRef('')
 
   useEffect(() => {
     if (!open) return
-    setForm(editing ? { ...editing } : { ...blankSlide, id: '' })
+    const initial = editing ? { ...editing } : { ...blankSlide, id: '' }
+    setForm(initial)
+    initialRef.current = JSON.stringify(initial)
     setErrors({})
   }, [open, editing])
+
+  const guardedClose = useDirtyDialogClose(
+    onOpenChange,
+    open && JSON.stringify(form) !== initialRef.current,
+  )
 
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }))
 
@@ -356,7 +370,7 @@ function SlideDialog({ open, onOpenChange, editing, onSave }) {
     if (!form.image) nextErrors.image = 'Add a background image.'
     if (!form.headingEn.trim()) nextErrors.headingEn = 'English heading is required.'
     if (!form.headingAr.trim()) nextErrors.headingAr = 'Arabic heading is required.'
-    if (!form.link.trim()) nextErrors.link = 'Add a CTA destination.'
+    if (validateLink(form.link)) nextErrors.link = validateLink(form.link)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     onSave({ ...form, headingEn: form.headingEn.trim(), headingAr: form.headingAr.trim() })
@@ -365,16 +379,16 @@ function SlideDialog({ open, onOpenChange, editing, onSave }) {
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={guardedClose}
       title={editing ? 'Edit hero slide' : 'Add hero slide'}
       description="Bilingual hero content, image, call-to-action and visibility."
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" className="min-h-10" onClick={() => guardedClose(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>{editing ? 'Save changes' : 'Add slide'}</Button>
+          <Button className="min-h-10" onClick={submit}>{editing ? 'Save changes' : 'Add slide'}</Button>
         </>
       }
     >
@@ -390,8 +404,8 @@ function SlideDialog({ open, onOpenChange, editing, onSave }) {
           {errors.image ? <p className="mt-1 text-xs font-medium text-red-600">{errors.image}</p> : null}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="English heading" error={errors.headingEn} required>
-            <Input value={form.headingEn} onChange={(event) => set({ headingEn: event.target.value })} />
+          <Field label="English heading" error={errors.headingEn} required htmlFor="slide-headingEn">
+            <Input id="slide-headingEn" value={form.headingEn} onChange={(event) => set({ headingEn: event.target.value })} />
           </Field>
           <Field label="Arabic heading" error={errors.headingAr} required>
             <Input
@@ -431,8 +445,8 @@ function SlideDialog({ open, onOpenChange, editing, onSave }) {
             />
           </Field>
         </div>
-        <Field label="Button destination" error={errors.link} required hint="Internal path such as /menu, or a full https:// URL.">
-          <Input value={form.link} onChange={(event) => set({ link: event.target.value })} placeholder="/menu" />
+        <Field label="Button destination" error={errors.link} required htmlFor="slide-link" hint="Internal path such as /menu, or a full https:// URL.">
+          <Input id="slide-link" value={form.link} onChange={(event) => set({ link: event.target.value })} placeholder="/menu" />
         </Field>
         <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-3">
           <div>

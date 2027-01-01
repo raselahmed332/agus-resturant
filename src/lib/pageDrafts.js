@@ -68,6 +68,14 @@ export function pageHasPending(published, pageDrafts, pageId) {
 
 // Human-readable summary of what changed inside a slice, for the dashboard
 // overview and publishing history.
+const FRIENDLY_KEYS = {
+  homepageSections: 'Homepage sections', header: 'Header', signature: 'Signature dishes',
+  hero: 'Hero slider', categories: 'Menu categories', foods: 'Dishes',
+  packages: 'Packages & offers', menuSections: 'Menu sections', branches: 'Branch details',
+  branchesList: 'Branch list', about: 'About AGUS', footer: 'Footer', settings: 'Website settings',
+}
+export const friendlyKey = (key) => FRIENDLY_KEYS[key] || key
+
 export function describeSliceChanges(publishedSlice, draftSlice) {
   if (!draftSlice) return []
   const changes = []
@@ -88,9 +96,9 @@ export function describeSliceChanges(publishedSlice, draftSlice) {
       if (edited) parts.push(`${edited} edited`)
       if (removed) parts.push(`${removed} removed`)
       if (!parts.length) parts.push('reordered')
-      changes.push(`${key}: ${parts.join(', ')}`)
+      changes.push(`${friendlyKey(key)}: ${parts.join(', ')}`)
     } else {
-      changes.push(`${key}: updated`)
+      changes.push(`${friendlyKey(key)} updated`)
     }
   })
   return changes
@@ -178,4 +186,13 @@ export function pageStatus(published, pageDrafts, pageMeta, pageId) {
     lastPublished: meta.lastPublished || null,
     version: meta.version || 0,
   }
+}
+
+// Which admin page owns a homepage section type (for correct PublishBar).
+export const SECTION_OWNER_PAGE = {
+  hero: 'hero', signature: 'homepage', about: 'about', branches: 'branches',
+  footer: 'footer', header: 'homepage', quote: 'homepage', cta: 'homepage',
+}
+export function ownerPageForSection(type) {
+  return SECTION_OWNER_PAGE[type] || 'homepage'
 }
