@@ -15,6 +15,7 @@ export function SignatureSection({ content }) {
   const activeCategoryIds = new Set(
     content.categories.filter((category) => category.active !== false).map((category) => category.id),
   )
+  const categoryNameById = new Map(content.categories.map((category) => [category.id, category.nameEn]))
   const items = (data.foodIds || [])
     .map((id) => foodsById.get(id))
     .filter((food) => food && food.active !== false && activeCategoryIds.has(food.categoryId))
@@ -35,7 +36,7 @@ export function SignatureSection({ content }) {
         />
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((food) => (
-            <FoodCard key={food.id} food={food} />
+            <FoodCard key={food.id} food={food} showCategory categoryName={categoryNameById.get(food.categoryId)} />
           ))}
         </div>
         <div className="mt-10 text-center">

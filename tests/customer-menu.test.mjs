@@ -79,7 +79,7 @@ test('searchPackages returns nothing for an empty query', () => {
   assert.deepEqual(searchPackages(null, 'box'), [])
 })
 
-test('groupMenuFoods still filters dishes by query and category', () => {
+test('groupMenuFoods filters dishes by search query only', () => {
   const groups = groupMenuFoods({
     categories: [
       { id: 'c1', nameEn: 'Maki', nameAr: 'ماكي', active: true, order: 1 },
@@ -90,7 +90,6 @@ test('groupMenuFoods still filters dishes by query and category', () => {
       { id: 'f2', categoryId: 'c2', nameEn: 'Miso Soup', nameAr: 'حساء ميسو', active: true, order: 1 },
     ],
     query: 'salmon',
-    activeCategory: 'all',
   })
   assert.equal(groups.length, 1)
   assert.equal(groups[0].foods[0].id, 'f1')

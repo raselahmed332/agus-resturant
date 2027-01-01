@@ -7,7 +7,12 @@ import { FoodCard } from '../../components/customer/FoodCard'
 import { EmptyState } from '../../components/ui/empty-state'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../lib/utils'
-import { activeCategories, groupMenuFoods, searchPackages } from '../../lib/menuFilter'
+import {
+  activeCategoryAtScroll,
+  categoryAnchorId,
+  groupMenuFoods,
+  searchPackages,
+} from '../../lib/menuFilter'
 import { normalizeMenuSections, packagesForSection } from '../../lib/packages'
 import { PackageCard } from '../../components/customer/PackageCard'
 import { PromotionHighlights } from '../../components/customer/PromotionHighlights'
@@ -22,31 +27,41 @@ export function MenuPage() {
   )
 
   const menuTopRef = useRef(null)
+  const menuAnchorRef = useRef(null)
   const categoryStripRef = useRef(null)
   const [stripEdges, setStripEdges] = useState({ left: false, right: false })
-  const categories = useMemo(() => activeCategories(content.categories), [content.categories])
-  // Shareable ?category=<id>; unknown/inactive ids fall back to All Dishes.
-  const categoryParam = searchParams.get('category')
-  const activeCategory = categories.some((category) => category.id === categoryParam)
-    ? categoryParam
-    : 'all'
+  // Every dish stays on the page, grouped by category section. Category
+  // chips scroll to a section (by its anchor id) instead of filtering;
+  // only the search query narrows the list.
+  const allGroups = useMemo(
+    () => groupMenuFoods({ categories: content.categories, foods: content.foods }),
+    [content.categories, content.foods],
+  )
+  // Chips only for categories that actually have dishes to scroll to.
+  const chipCategories = useMemo(() => allGroups.map((group) => group.category), [allGroups])
+  const searching = Boolean(query.trim())
   const groups = useMemo(
     () =>
-      groupMenuFoods({
-        categories: content.categories,
-        foods: content.foods,
-        query,
-        activeCategory,
-      }),
-    [content.categories, content.foods, query, activeCategory],
+      searching
+        ? groupMenuFoods({ categories: content.categories, foods: content.foods, query })
+        : allGroups,
+    [content.categories, content.foods, query, searching, allGroups],
   )
   const foods = useMemo(() => groups.flatMap((group) => group.foods), [groups])
-  // Search covers packages too; highlights/sections hide while filtering.
+  // Search covers packages too; highlights/sections hide while searching.
   const matchedPackages = useMemo(
-    () => (query.trim() ? searchPackages(content.packages, query) : []),
-    [content.packages, query],
+    () => (searching ? searchPackages(content.packages, query) : []),
+    [content.packages, query, searching],
   )
-  const isFiltering = Boolean(query.trim()) || activeCategory !== 'all'
+  const isFiltering = searching
+  // Shareable ?category=<id> scrolls to that section on load; unknown,
+  // inactive or empty ids fall back to All Dishes. After that the active
+  // chip is driven by scrollspy (and by chip taps), not by the URL.
+  const categoryParam = searchParams.get('category')
+  const paramCategory = chipCategories.some((category) => category.id === categoryParam)
+    ? categoryParam
+    : 'all'
+  const [activeCategory, setActiveCategory] = useState(paramCategory)
   const foodsById = useMemo(
     () => Object.fromEntries((content.foods || []).map((food) => [food.id, food])),
     [content.foods],
@@ -58,8 +73,6 @@ export function MenuPage() {
         .sort((a, b) => a.order - b.order),
     [content.menuSections],
   )
-
-  const activeCategoryName = categories.find((category) => category.id === activeCategory)?.nameEn
 
   const updateStripEdges = useCallback(() => {
     const strip = categoryStripRef.current
@@ -75,44 +88,177 @@ export function MenuPage() {
     updateStripEdges()
     window.addEventListener('resize', updateStripEdges)
     return () => window.removeEventListener('resize', updateStripEdges)
-  }, [updateStripEdges, categories.length])
+  }, [updateStripEdges, chipCategories.length])
 
   const scrollStrip = (direction) => {
     categoryStripRef.current?.scrollBy({ left: direction * 240, behavior: 'smooth' })
   }
 
-  // Category tap must land on the menu bar, not the page top. The app-level
-  // scroll manager may react to the search-param change after us, so we
-  // scroll again on the next frames (and shortly after) to win that race.
-  const pendingCategoryScroll = useRef(false)
-  const scrollToMenuBar = useCallback(() => {
-    const top = menuTopRef.current
-    if (!top) return
+  // Sticky offset: site header (72px mobile / 80px desktop, matching the
+  // sticky bar's top-[72px] lg:top-20) + the sticky search/category bar
+  // itself + a small gap, so a scrolled-to heading is never hidden under
+  // either bar. The bar is taller on mobile (search stacked above chips),
+  // so its height is measured live instead of hard-coded.
+  const stickyOffset = useCallback(() => {
     const headerOffset = window.innerWidth >= 1024 ? 80 : 72
-    const y = top.getBoundingClientRect().top + window.scrollY - headerOffset
-    window.scrollTo({ top: Math.max(0, y), behavior: 'auto' })
+    const barHeight = menuTopRef.current?.offsetHeight || 0
+    return headerOffset + barHeight + 16
   }, [])
 
-  useEffect(() => {
-    if (!pendingCategoryScroll.current) return
-    pendingCategoryScroll.current = false
-    requestAnimationFrame(() => requestAnimationFrame(scrollToMenuBar))
-    const timer = window.setTimeout(scrollToMenuBar, 80)
-    return () => window.clearTimeout(timer)
-  }, [activeCategory, scrollToMenuBar])
+  const reducedMotion = () =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Keep the active chip visible inside the strip (e.g. shared ?category=
-  // link) by scrolling the strip only, never the page.
+  // While a chip-tap smooth scroll is in flight, scrollspy must not flicker
+  // through every category it passes: the tapped category stays active
+  // until the scroll arrives (or a timeout / user gesture releases it).
+  const scrollLockRef = useRef(null) // { id, targetY, until }
+  const scrollToY = useCallback((y, id) => {
+    const targetY = Math.max(0, y)
+    scrollLockRef.current = { id, targetY, until: Date.now() + 1600 }
+    window.scrollTo({ top: targetY, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }, [])
+
+  const scrollToCategory = useCallback(
+    (categoryId) => {
+      if (categoryId === 'all') {
+        // All Dishes: back to the top of the menu. The sentinel sits at
+        // the sticky bar's natural position — the bar's own rect is its
+        // stuck position once scrolled, which would scroll nowhere.
+        const anchor = menuAnchorRef.current
+        if (!anchor) return
+        const headerOffset = window.innerWidth >= 1024 ? 80 : 72
+        scrollToY(
+          anchor.getBoundingClientRect().top + window.scrollY - headerOffset,
+          'all',
+        )
+        return
+      }
+      const section = document.getElementById(categoryAnchorId(categoryId))
+      if (!section) return
+      scrollToY(
+        section.getBoundingClientRect().top + window.scrollY - stickyOffset(),
+        categoryId,
+      )
+    },
+    [scrollToY, stickyOffset],
+  )
+
+  // Scrollspy: highlight the category section currently under the sticky
+  // bars. Disabled while searching (the list is filtered then, and the
+  // chip resets to All Dishes).
+  useEffect(() => {
+    if (searching || !chipCategories.length) return undefined
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const lock = scrollLockRef.current
+      if (lock) {
+        const arrived = Math.abs(window.scrollY - lock.targetY) <= 4
+        if (!arrived && Date.now() < lock.until) return
+        scrollLockRef.current = null
+      }
+      const sections = chipCategories
+        .map((category) => {
+          const el = document.getElementById(categoryAnchorId(category.id))
+          return el
+            ? { id: category.id, top: el.getBoundingClientRect().top + window.scrollY }
+            : null
+        })
+        .filter(Boolean)
+      const atBottom =
+        window.scrollY + window.innerHeight >=
+        document.documentElement.scrollHeight - 4
+      const next = activeCategoryAtScroll(
+        sections,
+        window.scrollY + stickyOffset(),
+        atBottom,
+      )
+      setActiveCategory((prev) => (prev === next ? prev : next))
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    const releaseLock = () => {
+      scrollLockRef.current = null
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    // A manual gesture cancels a chip-tap scroll: hand control back to
+    // scrollspy immediately instead of fighting the reader.
+    window.addEventListener('wheel', releaseLock, { passive: true })
+    window.addEventListener('touchmove', releaseLock, { passive: true })
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      window.removeEventListener('wheel', releaseLock)
+      window.removeEventListener('touchmove', releaseLock)
+    }
+  }, [searching, chipCategories, stickyOffset])
+
+  // Shareable ?category=<id>: on first load jump straight to that section
+  // (no smooth scroll from the top). Delayed past the app-level scroll
+  // manager, which scrolls to the page top on route entry, and retried
+  // once for late layout (images/fonts) shifting section positions.
+  const didInitialCategoryScroll = useRef(false)
+  useEffect(() => {
+    if (didInitialCategoryScroll.current || paramCategory === 'all') return undefined
+    didInitialCategoryScroll.current = true
+    const jump = () => {
+      const section = document.getElementById(categoryAnchorId(paramCategory))
+      if (!section) return
+      const y =
+        section.getBoundingClientRect().top + window.scrollY - stickyOffset()
+      scrollLockRef.current = {
+        id: paramCategory,
+        targetY: Math.max(0, y),
+        until: Date.now() + 1600,
+      }
+      window.scrollTo({ top: Math.max(0, y), behavior: 'auto' })
+    }
+    // Late layout (highlight/package images, fonts) can move the section
+    // after the first jump, so re-aim a few times — but stop the moment
+    // the reader takes over scrolling themselves.
+    let cancelled = false
+    const cancel = () => {
+      cancelled = true
+    }
+    const guardedJump = () => {
+      if (!cancelled) jump()
+    }
+    const timers = [60, 350, 900, 1600].map((ms) => window.setTimeout(guardedJump, ms))
+    window.addEventListener('wheel', cancel, { passive: true })
+    window.addEventListener('touchmove', cancel, { passive: true })
+    window.addEventListener('keydown', cancel)
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer))
+      window.removeEventListener('wheel', cancel)
+      window.removeEventListener('touchmove', cancel)
+      window.removeEventListener('keydown', cancel)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramCategory])
+
+  // Keep the active chip visible inside the strip (scrollspy + shared
+  // links) by scrolling the strip only, never the page, and only when the
+  // chip is actually out of view.
   useEffect(() => {
     const strip = categoryStripRef.current
     const chip = strip?.querySelector('[data-active="true"]')
     if (!strip || !chip) return
-    const left = chip.offsetLeft - strip.clientWidth / 2 + chip.clientWidth / 2
+    const chipLeft = chip.offsetLeft
+    const chipRight = chipLeft + chip.clientWidth
+    if (chipLeft >= strip.scrollLeft && chipRight <= strip.scrollLeft + strip.clientWidth) {
+      return
+    }
+    const left = chipLeft - strip.clientWidth / 2 + chip.clientWidth / 2
     strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
-  }, [activeCategory, categories.length])
+  }, [activeCategory, chipCategories.length])
 
+  const pendingScrollRef = useRef(null)
   const selectCategory = (categoryId) => {
-    pendingCategoryScroll.current = true
+    setActiveCategory(categoryId)
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -122,32 +268,45 @@ export function MenuPage() {
       },
       { preventScrollReset: true },
     )
-    // Same-category tap: param does not change, so scroll right away.
-    if (categoryId === activeCategory) {
-      pendingCategoryScroll.current = false
-      requestAnimationFrame(scrollToMenuBar)
+    if (searching) {
+      // Sections are filtered while searching; clear the search first and
+      // scroll once the full list is back (effect below).
+      pendingScrollRef.current = categoryId
+      setQuery('')
+      return
     }
+    scrollToCategory(categoryId)
   }
+
+  useEffect(() => {
+    if (searching || !pendingScrollRef.current) return
+    const categoryId = pendingScrollRef.current
+    pendingScrollRef.current = null
+    requestAnimationFrame(() => scrollToCategory(categoryId))
+  }, [searching, scrollToCategory])
 
   const resetFilters = () => {
     setQuery('')
     selectCategory('all')
   }
 
-  // Search is independent of the category filter: typing searches every
-  // category, so the category chip resets to All Dishes instead of hiding
-  // matches outside the previously selected category.
+  // Search is independent of the category chips: typing searches every
+  // category, so the chip resets to All Dishes and the shareable
+  // ?category= param is dropped instead of hiding matches elsewhere.
   const handleQueryChange = (value) => {
     setQuery(value)
-    if (value.trim() && activeCategory !== 'all') {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          next.delete('category')
-          return next
-        },
-        { preventScrollReset: true },
-      )
+    if (value.trim()) {
+      setActiveCategory('all')
+      if (categoryParam) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev)
+            next.delete('category')
+            return next
+          },
+          { preventScrollReset: true },
+        )
+      }
     }
   }
 
@@ -178,7 +337,8 @@ export function MenuPage() {
         </div>
       ) : null}
 
-      <div ref={menuTopRef} className="sticky top-[72px] z-30 mt-8 scroll-mt-24 border-b border-border bg-background/95 backdrop-blur-xl lg:top-20 lg:scroll-mt-28">
+      <div ref={menuAnchorRef} aria-hidden="true" className="mt-8" />
+      <div ref={menuTopRef} className="sticky top-[72px] z-30 scroll-mt-24 border-b border-border bg-background/95 backdrop-blur-xl lg:top-20 lg:scroll-mt-28">
         <div className="site-container py-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="relative w-full lg:max-w-sm">
@@ -215,7 +375,7 @@ export function MenuPage() {
                 label="All Dishes"
                 labelAr="كل الأطباق"
               />
-              {categories.map((category) => (
+              {chipCategories.map((category) => (
                 <CategoryButton
                   key={category.id}
                   active={activeCategory === category.id}
@@ -273,26 +433,25 @@ export function MenuPage() {
               {matchedPackages.length
                 ? ` · ${matchedPackages.length} ${matchedPackages.length === 1 ? 'package' : 'packages'}`
                 : ''}
-              {activeCategory !== 'all' && !query ? ` in ${activeCategoryName}` : ''}
               {query ? ` matching “${query}”` : ''}
             </span>
           </div>
-          {(query || activeCategory !== 'all') && (
+          {query && (
             <button
               type="button"
               onClick={resetFilters}
               className="inline-flex min-h-11 items-center px-2 text-[13px] font-medium text-primary hover:underline focus-ring"
             >
-              Clear filters
+              Clear search
             </button>
           )}
         </div>
 
-        {activeCategory === 'all' && !query ? menuSections.map((section) => {
+        {!query ? menuSections.map((section) => {
           const sectionPackages = packagesForSection(content.packages, section.id)
           if (!sectionPackages.length) return null
           return (
-            <div key={section.id} id={`menu-section-${section.id}`} className="mt-10 scroll-mt-44 first:mt-6 lg:scroll-mt-40">
+            <div key={section.id} id={`menu-section-${section.id}`} className="mt-10 scroll-mt-56 first:mt-6 lg:scroll-mt-44">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-primary/20 pb-3">
                 <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">{section.nameEn}</h2>
                 <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">{section.nameAr}</span>
@@ -326,7 +485,7 @@ export function MenuPage() {
 
         {groups.length ? (
           groups.map((group) => (
-            <div key={group.category.id} id={`menu-category-${group.category.id}`} className="mt-10 scroll-mt-44 lg:scroll-mt-40">
+            <div key={group.category.id} id={categoryAnchorId(group.category.id)} data-category-id={group.category.id} className="mt-10 scroll-mt-56 lg:scroll-mt-44">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-primary/20 pb-3">
                 <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
                   {group.category.nameEn}
@@ -337,7 +496,7 @@ export function MenuPage() {
               </div>
               <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {group.foods.map((food) => (
-                  <FoodCard key={food.id} food={food} />
+                  <FoodCard key={food.id} food={food} showCategory categoryName={group.category.nameEn} />
                 ))}
               </div>
             </div>
@@ -350,7 +509,7 @@ export function MenuPage() {
               description={
                 query
                   ? `We could not find a dish or package matching “${query}”. Try a different English or Arabic name.`
-                  : 'This part of the menu is empty for now. Please try another category — there is plenty more to enjoy.'
+                  : 'The menu is empty for now. Please check back soon.'
               }
               action={
                 <Button variant="secondary" onClick={resetFilters}>
@@ -370,7 +529,7 @@ function CategoryButton({ active, onClick, label, labelAr }) {
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={active}
+      aria-current={active ? 'true' : undefined}
       data-active={active || undefined}
       className={cn(
         'min-h-11 shrink-0 rounded-xl border px-3.5 py-2 text-left shadow-sm transition focus-ring active:translate-y-px',

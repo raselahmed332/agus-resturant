@@ -69,19 +69,37 @@ export function activeCategories(categories) {
     .sort((a, b) => (a.order || 0) - (b.order || 0))
 }
 
-// Returns [{ category, foods }] in admin category order. With a specific
-// category selected only that group is returned; with "all" every category
-// that has matching active dishes is returned, each with its heading data.
-// A non-empty search is independent of the category filter (Fixing List #2):
-// it always searches every category, so a dish is never hidden just because
-// another category chip happens to be selected.
-export function groupMenuFoods({ categories, foods, query = '', activeCategory = 'all' }) {
+// Anchor id for a category section on the menu page. Category chips scroll
+// to these ids instead of filtering, so every dish stays on one page.
+export function categoryAnchorId(categoryId) {
+  return `menu-category-${categoryId}`
+}
+
+// Scrollspy: given category sections in document order as
+// [{ id, top }] (document coordinates), return the id of the section the
+// reader is currently in, or 'all' while still above the first category
+// (hero / highlights / package sections). A short final category can never
+// reach the activation line, so reaching the page bottom activates it.
+export function activeCategoryAtScroll(sections, activationY, atBottom = false) {
+  if (!sections?.length) return 'all'
+  if (atBottom) return sections[sections.length - 1].id
+  let current = 'all'
+  for (const section of sections) {
+    if (section.top <= activationY) current = section.id
+    else break
+  }
+  return current
+}
+
+// Returns [{ category, foods }] in admin category order: every category
+// that has matching active dishes, each with its heading data. Category
+// selection no longer filters this list — chips scroll to the category
+// section (see categoryAnchorId) and scrollspy highlights the current
+// one. Only the search query narrows the dishes, and it always searches
+// every category (Fixing List #2).
+export function groupMenuFoods({ categories, foods, query = '' }) {
   const cats = activeCategories(categories)
-  const searching = searchTokens(query).length > 0
-  const visibleCats = searching || activeCategory === 'all'
-    ? cats
-    : cats.filter((cat) => cat.id === activeCategory)
-  return visibleCats
+  return cats
     .map((category) => ({
       category,
       foods: (foods || [])

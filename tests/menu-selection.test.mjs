@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { groupMenuFoods, searchPackages } from '../src/lib/menuFilter.js'
+import {
+  activeCategoryAtScroll,
+  categoryAnchorId,
+  groupMenuFoods,
+  searchPackages,
+} from '../src/lib/menuFilter.js'
 import {
   applyGroupQty,
   calculatePackage,
@@ -19,14 +24,34 @@ const foods = [
   { id: 'cake', categoryId: 'des', nameEn: 'Cheesecake', nameAr: 'تشيز كيك', active: true, available: true, order: 1, price: 30 },
 ]
 
-test('search is independent of the selected category', () => {
-  const groups = groupMenuFoods({ categories, foods, query: 'dynamite', activeCategory: 'des' })
+test('search covers every category; category selection never filters', () => {
+  const groups = groupMenuFoods({ categories, foods, query: 'dynamite' })
   assert.deepEqual(groups.flatMap((g) => g.foods.map((f) => f.id)), ['dyn'])
+  // Without a query every category section is present to scroll to.
+  assert.deepEqual(
+    groupMenuFoods({ categories, foods }).map((g) => g.category.id),
+    ['app', 'des'],
+  )
+})
+
+test('category anchor ids and scrollspy activation', () => {
+  assert.equal(categoryAnchorId('app'), 'menu-category-app')
+  const sections = [
+    { id: 'app', top: 1000 },
+    { id: 'des', top: 3000 },
+  ]
+  assert.equal(activeCategoryAtScroll(sections, 400), 'all') // above first
+  assert.equal(activeCategoryAtScroll(sections, 1000), 'app') // at heading
+  assert.equal(activeCategoryAtScroll(sections, 2999), 'app')
+  assert.equal(activeCategoryAtScroll(sections, 3000), 'des')
+  // Short last category: page bottom activates it before its top arrives.
+  assert.equal(activeCategoryAtScroll(sections, 2500, true), 'des')
+  assert.equal(activeCategoryAtScroll([], 5000, true), 'all')
 })
 
 test('tokenized search: reversed words, plural and category name match', () => {
   const ids = (query) =>
-    groupMenuFoods({ categories, foods, query, activeCategory: 'all' })
+    groupMenuFoods({ categories, foods, query })
       .flatMap((g) => g.foods.map((f) => f.id))
   assert.deepEqual(ids('shrimp dynamite'), ['dyn'])
   assert.deepEqual(ids('shrimps'), ['dyn'])
@@ -39,7 +64,6 @@ test('missing active flag means active for foods and categories', () => {
     categories: [{ id: 'app', nameEn: 'Appetizers', order: 1 }],
     foods: [{ id: 'x', categoryId: 'app', nameEn: 'X', order: 1 }],
     query: '',
-    activeCategory: 'all',
   })
   assert.equal(groups[0].foods.length, 1)
 })

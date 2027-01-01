@@ -214,7 +214,7 @@ test('draft isolation: publishing one page never publishes another', () => {
   assert.ok(result.history[0].changes.length)
 })
 
-test('menu grouping: All Dishes grouped by category order, specific filter, AR search', () => {
+test('menu grouping: all dishes grouped by category order, AR search', () => {
   const categories = [
     { id: 'c2', nameEn: 'Mains', nameAr: 'الرئيسية', order: 2, active: true },
     { id: 'c1', nameEn: 'Starters', nameAr: 'المقبلات', order: 1, active: true },
@@ -228,8 +228,9 @@ test('menu grouping: All Dishes grouped by category order, specific filter, AR s
   ]
   const all = groupMenuFoods({ categories, foods })
   assert.deepEqual(all.map((g) => g.category.id), ['c1', 'c2'])
-  const specific = groupMenuFoods({ categories, foods, activeCategory: 'c2' })
-  assert.deepEqual(specific.map((g) => g.category.id), ['c2'])
+  // Category selection scrolls to a section; it never filters the list,
+  // so every category group is always present to scroll to.
+  assert.deepEqual(all.flatMap((g) => g.foods.map((f) => f.id)), ['f2', 'f1'])
   const arabic = groupMenuFoods({ categories, foods, query: 'ادامامي' })
   assert.deepEqual(arabic.flatMap((g) => g.foods.map((f) => f.id)), ['f2'])
   const english = groupMenuFoods({ categories, foods, query: 'salm' })
