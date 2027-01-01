@@ -54,7 +54,7 @@ export function MenuPage() {
   const menuSections = useMemo(
     () =>
       normalizeMenuSections(content.menuSections)
-        .filter((section) => section.active)
+        .filter((section) => section.active !== false)
         .sort((a, b) => a.order - b.order),
     [content.menuSections],
   )
@@ -134,6 +134,23 @@ export function MenuPage() {
     selectCategory('all')
   }
 
+  // Search is independent of the category filter: typing searches every
+  // category, so the category chip resets to All Dishes instead of hiding
+  // matches outside the previously selected category.
+  const handleQueryChange = (value) => {
+    setQuery(value)
+    if (value.trim() && activeCategory !== 'all') {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.delete('category')
+          return next
+        },
+        { preventScrollReset: true },
+      )
+    }
+  }
+
   return (
     <div className="bg-background">
       <section className="border-b border-border bg-surface">
@@ -169,7 +186,7 @@ export function MenuPage() {
               <input
                 type="search"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => handleQueryChange(event.target.value)}
                 placeholder="Search food... / ابحث عن طبق"
                 aria-label="Search the menu"
                 className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-12 text-base text-foreground placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -256,7 +273,7 @@ export function MenuPage() {
               {matchedPackages.length
                 ? ` · ${matchedPackages.length} ${matchedPackages.length === 1 ? 'package' : 'packages'}`
                 : ''}
-              {activeCategory !== 'all' ? ` in ${activeCategoryName}` : ''}
+              {activeCategory !== 'all' && !query ? ` in ${activeCategoryName}` : ''}
               {query ? ` matching “${query}”` : ''}
             </span>
           </div>

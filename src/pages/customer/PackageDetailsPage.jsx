@@ -9,11 +9,15 @@ import { EmptyState } from '../../components/ui/empty-state'
 import { FoodImage } from '../../components/ui/food-image'
 import { cn, formatSAR } from '../../lib/utils'
 import {
+  applyGroupQty,
   buildPackageSnapshot,
   calculatePackage,
   groupLimits,
+  isFoodSelectable,
   normalizePackage,
+  optionalMaxQty,
   packageVisibility,
+  repeatLimitFor,
   scheduleSummary,
   validateSelections,
 } from '../../lib/packages'
@@ -76,29 +80,29 @@ export function PackageDetailsPage() {
   }
 
   const visibility = packageVisibility(pkg)
-  const validation = validateSelections(pkg, selections)
+  const validation = validateSelections(pkg, selections, foodsById)
   const calc = calculatePackage(pkg, selections, quantity, foodsById)
   const validity = scheduleSummary(pkg)
 
   const setGroupQty = (group, foodId, nextQty) => {
-    setSelections((prev) => {
-      const groupSelections = { ...(prev.groups[group.id] || {}) }
-      const repeatLimit = group.allowRepeat ? (group.repeatLimit || Infinity) : 1
-      const clamped = Math.max(0, Math.min(Number(repeatLimit) || Infinity, nextQty))
-      if (clamped === 0) delete groupSelections[foodId]
-      else groupSelections[foodId] = clamped
-      // Enforce the group maximum while selecting.
-      const { max } = groupLimits(group)
-      const total = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0)
-      if (total > max) return prev
-      return { ...prev, groups: { ...prev.groups, [group.id]: groupSelections } }
-    })
+    setSelections((prev) => ({
+      ...prev,
+      groups: {
+        ...prev.groups,
+        [group.id]: applyGroupQty(group, prev.groups[group.id], foodId, nextQty),
+      },
+    }))
   }
 
   const setOptionalQty = (item, nextQty) => {
     setSelections((prev) => {
       const optional = { ...prev.optional }
-      const clamped = Math.max(0, Math.min(item.maxQty || Infinity, nextQty))
+      const previous = Math.max(0, Math.floor(Number(optional[item.foodId]) || 0))
+      const requested = Math.max(0, Math.floor(Number(nextQty) || 0))
+      // Decreasing is always allowed, even if already over a lowered max.
+      const clamped = requested > previous
+        ? Math.min(optionalMaxQty(item), requested)
+        : requested
       if (clamped === 0) delete optional[item.foodId]
       else optional[item.foodId] = clamped
       return { ...prev, optional }
@@ -221,7 +225,12 @@ export function PackageDetailsPage() {
               <ul className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card px-4">
                 {calc.fixedLines.map((line) => (
                   <li key={line.foodId} className="flex items-center justify-between py-3 text-sm">
-                    <span className="font-medium text-foreground">{line.nameEn}</span>
+                    <span className="font-medium text-foreground">
+                      {line.nameEn}
+                      {!isFoodSelectable(foodsById[line.foodId]) ? (
+                        <span className="ml-2 text-[11px] font-semibold text-muted">Currently unavailable</span>
+                      ) : null}
+                    </span>
                     <span className="text-muted">× {line.qty}</span>
                   </li>
                 ))}
@@ -274,21 +283,32 @@ export function PackageDetailsPage() {
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {(group.items || []).map((item) => {
                     const food = foodsById[item.foodId]
-                    if (!food) return null
                     const count = chosen[item.foodId] || 0
+                    // Deleted items only show if already selected, so the
+                    // guest can remove them; unavailable items show disabled.
+                    if (!food && !count) return null
+                    const selectable = isFoodSelectable(food)
+                    const nameEn = food?.nameEn || 'Item no longer available'
                     return (
                       <div
                         key={item.id || item.foodId}
                         className={cn(
                           'flex items-center gap-3 rounded-2xl border bg-card p-3 transition',
                           count ? 'border-primary/50 shadow-soft' : 'border-border',
+                          !selectable && 'opacity-70',
                         )}
                       >
-                        <FoodImage src={food.image} sizes="56px" alt={food.nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
+                        <FoodImage src={food?.image} sizes="56px" alt={nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-foreground">{food.nameEn}</p>
-                          <p lang="ar" dir="rtl" className="arabic truncate text-right text-xs text-muted">{food.nameAr}</p>
-                          {Number(item.extraCharge) > 0 ? (
+                          <p className="truncate text-sm font-semibold text-foreground">{nameEn}</p>
+                          {food?.nameAr ? (
+                            <p lang="ar" dir="rtl" className="arabic truncate text-right text-xs text-muted">{food.nameAr}</p>
+                          ) : null}
+                          {!selectable ? (
+                            <p className="mt-0.5 text-[11px] font-semibold text-muted">
+                              Currently unavailable{count ? ' — please remove it' : ''}
+                            </p>
+                          ) : Number(item.extraCharge) > 0 ? (
                             <p className="price mt-0.5 text-xs font-semibold text-primary">+{formatSAR(item.extraCharge)}</p>
                           ) : (
                             <p className="mt-0.5 text-[11px] text-muted">Included</p>
@@ -296,10 +316,11 @@ export function PackageDetailsPage() {
                         </div>
                         <QtyStepper
                           value={count}
-                          label={food.nameEn}
+                          label={nameEn}
                           disabled={!visibility.orderable}
+                          increaseDisabled={!selectable}
                           max={Math.min(
-                            group.allowRepeat ? group.repeatLimit || Infinity : 1,
+                            repeatLimitFor(group),
                             count + Math.max(0, max - total),
                           )}
                           onChange={(next) => setGroupQty(group, item.foodId, next)}
@@ -319,24 +340,34 @@ export function PackageDetailsPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {pkg.optionalItems.map((item) => {
                   const food = foodsById[item.foodId]
-                  if (!food) return null
+                  const count = selections.optional[item.foodId] || 0
+                  if (!food && !count) return null
+                  const selectable = isFoodSelectable(food)
+                  const nameEn = food?.nameEn || 'Item no longer available'
                   return (
-                    <div key={item.id || item.foodId} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                      <FoodImage src={food.image} sizes="56px" alt={food.nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
+                    <div key={item.id || item.foodId} className={cn('flex items-center gap-3 rounded-2xl border border-border bg-card p-3', !selectable && 'opacity-70')}>
+                      <FoodImage src={food?.image} sizes="56px" alt={nameEn} className="h-14 w-14 shrink-0 rounded-xl object-cover" iconClassName="h-6 w-6" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground">{food.nameEn}</p>
-                        {food.nameAr ? (
+                        <p className="truncate text-sm font-semibold text-foreground">{nameEn}</p>
+                        {food?.nameAr ? (
                           <p lang="ar" dir="rtl" className="arabic truncate text-right text-xs text-muted">
                             {food.nameAr}
                           </p>
                         ) : null}
-                        <p className="price mt-0.5 text-xs font-semibold text-primary">+{formatSAR(item.extraCharge)}</p>
+                        {!selectable ? (
+                          <p className="mt-0.5 text-[11px] font-semibold text-muted">
+                            Currently unavailable{count ? ' — please remove it' : ''}
+                          </p>
+                        ) : (
+                          <p className="price mt-0.5 text-xs font-semibold text-primary">+{formatSAR(item.extraCharge)}</p>
+                        )}
                       </div>
                       <QtyStepper
-                        value={selections.optional[item.foodId] || 0}
-                        label={food.nameEn}
+                        value={count}
+                        label={nameEn}
                         disabled={!visibility.orderable}
-                        max={item.maxQty || Infinity}
+                        increaseDisabled={!selectable}
+                        max={Math.max(count, optionalMaxQty(item))}
                         onChange={(next) => setOptionalQty(item, next)}
                       />
                     </div>
@@ -354,7 +385,8 @@ export function PackageDetailsPage() {
               <ul className="mt-2 space-y-1 text-sm text-muted">
                 {pkg.freeItems.map((item) => (
                   <li key={item.id || item.foodId}>
-                    {foodsById[item.foodId]?.nameEn || item.foodId} × {item.qty}
+                    {foodsById[item.foodId]?.nameEn || 'Item no longer available'} × {item.qty}
+                    {!isFoodSelectable(foodsById[item.foodId]) ? ' (currently unavailable)' : ''}
                     {item.conditionEn ? ` — ${item.conditionEn}` : ''}
                   </li>
                 ))}
@@ -477,7 +509,7 @@ export function PackageDetailsPage() {
   )
 }
 
-function QtyStepper({ value, onChange, label, min = 0, max = Infinity, disabled = false }) {
+function QtyStepper({ value, onChange, label, min = 0, max = Infinity, disabled = false, increaseDisabled = false }) {
   const atMax = value >= max
   const btn =
     'flex h-11 w-11 items-center justify-center text-muted transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-35 focus-ring'
@@ -499,7 +531,7 @@ function QtyStepper({ value, onChange, label, min = 0, max = Infinity, disabled 
         <button
           type="button"
           aria-label={`Increase ${label}`}
-          disabled={disabled || atMax}
+          disabled={disabled || increaseDisabled || atMax}
           title={atMax && Number.isFinite(max) ? 'Maximum reached' : undefined}
           onClick={() => onChange(value + 1)}
           className={btn}
@@ -507,7 +539,7 @@ function QtyStepper({ value, onChange, label, min = 0, max = Infinity, disabled 
           <Plus className="h-4 w-4" />
         </button>
       </div>
-      {atMax && Number.isFinite(max) && value > 0 ? (
+      {atMax && !increaseDisabled && Number.isFinite(max) && value > 0 ? (
         <p role="status" className="mt-1 text-center text-[11px] font-medium text-muted">
           Maximum reached
         </p>

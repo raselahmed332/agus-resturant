@@ -317,7 +317,7 @@ export function PackagesManagerPage() {
             <div className="mt-5 space-y-3">
               {packages.map((pkg) => {
                 const state = promotionStatus(pkg)
-                const check = validatePackage(pkg, { sections })
+                const check = validatePackage(pkg, { sections, foods })
                 return (
                   <Card key={pkg.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">
@@ -538,7 +538,7 @@ function PackageEditor({ initial, isNew, foods, sections, onAutosave, onClose, o
   const set = (patch) => setPkg((prev) => normalizePackage({ ...prev, ...patch }))
   const setNested = (key, patch) => setPkg((prev) => normalizePackage({ ...prev, [key]: { ...prev[key], ...patch } }))
 
-  const check = useMemo(() => validatePackage(pkg, { sections }), [pkg, sections])
+  const check = useMemo(() => validatePackage(pkg, { sections, foods }), [pkg, sections, foods])
   const issueFor = (field) =>
     check.errors.find((issue) => issue.field === field) ||
     check.warnings.find((issue) => issue.field === field)

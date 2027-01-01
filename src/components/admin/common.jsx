@@ -66,7 +66,7 @@ function ChangeList({ changes }) {
 function packagePublishProblems(working) {
   const problems = []
   ;(working?.packages || []).forEach((pkg) => {
-    const result = validatePackage(pkg, { sections: working.menuSections || [] })
+    const result = validatePackage(pkg, { sections: working.menuSections || [], foods: working.foods || [] })
     result.errors.forEach((issue) =>
       problems.push(`${pkg.nameEn || 'Unnamed package'}: ${issue.message}`),
     )

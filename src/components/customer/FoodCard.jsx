@@ -16,8 +16,9 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
   const [justAdded, setJustAdded] = useState(false)
   const [zoomOpen, setZoomOpen] = useState(false)
 
+  const available = food.available !== false && food.active !== false
   const handleAdd = () => {
-    if (!food.available) return
+    if (!available) return
     const added = addToCart(food)
     if (!added) return
     toast({
@@ -68,7 +69,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
             Zoom
           </span>
         ) : null}
-        {!food.available ? (
+        {!available ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45">
             <Badge variant="dark" className="backdrop-blur">
               Currently unavailable
@@ -118,25 +119,25 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
         <div aria-hidden="true" className="min-h-4 flex-1" />
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
           <span className="price text-[22px] font-bold leading-none text-primary">{formatSAR(food.price)}</span>
-          {food.available && cartQty >= 99 ? (<span role="status" className="text-[11px] font-medium text-muted">Maximum 99 reached</span>) : null}
-          {food.available && cartQty > 0 ? (
+          {available && cartQty >= 99 ? (<span role="status" className="text-[11px] font-medium text-muted">Maximum 99 reached</span>) : null}
+          {cartQty > 0 ? (
             <div className="inline-flex h-11 items-center rounded-xl bg-primary text-white" aria-label={`${food.nameEn} quantity in order`}>
               <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => { if (cartQty <= 1) { const snapshot = cart; setCartQty(food.id, 0); showUndoToast(`${food.nameEn} removed from your order`, () => setCartItems(snapshot)) } else setCartQty(food.id, cartQty - 1) }} className="flex h-11 w-11 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
                 <Minus className="h-4 w-4" />
               </button>
               <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
-              <button type="button" aria-label={`Increase ${food.nameEn} quantity`} disabled={cartQty >= 99} title={cartQty >= 99 ? 'Maximum 99 reached' : undefined} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-11 w-11 items-center justify-center rounded-r-xl transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 focus-ring">
+              <button type="button" aria-label={`Increase ${food.nameEn} quantity`} disabled={!available || cartQty >= 99} title={!available ? 'Currently unavailable' : cartQty >= 99 ? 'Maximum 99 reached' : undefined} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-11 w-11 items-center justify-center rounded-r-xl transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 focus-ring">
                 <Plus className="h-4 w-4" />
               </button>
             </div>
           ) : (
           <button
             type="button"
-            disabled={!food.available}
+            disabled={!available}
             onClick={handleAdd}
             className={cn(
               'inline-flex h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition focus-ring',
-              food.available
+              available
                 ? justAdded
                   ? 'bg-emerald-600 text-white'
                   : 'bg-primary text-white hover:bg-primary-hover'
@@ -145,7 +146,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
           >
             {justAdded ? (
               'Added'
-            ) : food.available ? (
+            ) : available ? (
               <>
                 <Plus className="h-3.5 w-3.5" />
                 Add to Order
@@ -183,7 +184,21 @@ export function AddToOrderButton({ food, className }) {
   const { addToCart, cart, setCartQty, setCartItems } = useStore()
   const cartQty = cart.find((item) => item.foodId === food.id && item.kind !== 'package')?.qty || 0
   const { toast } = useToast()
-  if (!food.available) {
+  const available = food.available !== false && food.active !== false
+  if (cartQty > 0) {
+    return (
+      <div className={cn('inline-flex h-11 items-center rounded-xl bg-primary text-white', className)} aria-label={`${food.nameEn} quantity in order`}>
+        <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => { if (cartQty <= 1) { const snapshot = cart; setCartQty(food.id, 0); showUndoToast(`${food.nameEn} removed from your order`, () => setCartItems(snapshot)) } else setCartQty(food.id, cartQty - 1) }} className="flex h-11 w-11 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
+          <Minus className="h-4 w-4" />
+        </button>
+        <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
+        <button type="button" aria-label={`Increase ${food.nameEn} quantity`} disabled={!available || cartQty >= 99} title={!available ? 'Currently unavailable' : cartQty >= 99 ? 'Maximum 99 reached' : undefined} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-11 w-11 items-center justify-center rounded-r-xl transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 focus-ring">
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+    )
+  }
+  if (!available) {
     return (
       <button
         type="button"
@@ -193,19 +208,6 @@ export function AddToOrderButton({ food, className }) {
         <PlateCutleryIcon className="mr-1.5 h-3.5 w-3.5" />
         Unavailable
       </button>
-    )
-  }
-  if (cartQty > 0) {
-    return (
-      <div className={cn('inline-flex h-11 items-center rounded-xl bg-primary text-white', className)} aria-label={`${food.nameEn} quantity in order`}>
-        <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => { if (cartQty <= 1) { const snapshot = cart; setCartQty(food.id, 0); showUndoToast(`${food.nameEn} removed from your order`, () => setCartItems(snapshot)) } else setCartQty(food.id, cartQty - 1) }} className="flex h-11 w-11 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
-          <Minus className="h-4 w-4" />
-        </button>
-        <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
-        <button type="button" aria-label={`Increase ${food.nameEn} quantity`} disabled={cartQty >= 99} title={cartQty >= 99 ? 'Maximum 99 reached' : undefined} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-11 w-11 items-center justify-center rounded-r-xl transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 focus-ring">
-          <Plus className="h-4 w-4" />
-        </button>
-      </div>
     )
   }
   return (

@@ -13,11 +13,11 @@ export function SignatureSection({ content }) {
   const data = content.signature
   const foodsById = new Map(content.foods.map((food) => [food.id, food]))
   const activeCategoryIds = new Set(
-    content.categories.filter((category) => category.active).map((category) => category.id),
+    content.categories.filter((category) => category.active !== false).map((category) => category.id),
   )
   const items = (data.foodIds || [])
     .map((id) => foodsById.get(id))
-    .filter((food) => food && food.active && activeCategoryIds.has(food.categoryId))
+    .filter((food) => food && food.active !== false && activeCategoryIds.has(food.categoryId))
     .slice(0, Number(data.maxItems) || 6)
 
   if (!items.length) return null

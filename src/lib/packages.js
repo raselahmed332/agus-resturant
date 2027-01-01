@@ -7,6 +7,28 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 
 const money = (value) => Math.round((Number(value) || 0) * 100) / 100
 
+// Consistent active semantics: only an explicit `false` hides a record;
+// legacy data missing the flag is active (same rule as the menu/cart).
+export function isFoodSelectable(food) {
+  return Boolean(food) && food.active !== false && food.available !== false
+}
+
+// Duplicate food rows in one list (admin error / stored data) must never
+// double-charge or double-count: keep the first row per foodId.
+export function uniqueFoodRows(rows) {
+  const seen = new Set()
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (!row || !row.foodId || seen.has(row.foodId)) return false
+    seen.add(row.foodId)
+    return true
+  })
+}
+
+const intQty = (value) => {
+  const qty = Number(value)
+  return Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 0
+}
+
 export function emptySchedule() {
   return {
     weekdays: { enabled: false, days: [] },
@@ -33,11 +55,15 @@ export function normalizePackage(pkg) {
     order: Number(pkg.order) || 0,
     sectionId: pkg.sectionId || '',
     fixedItemsEnabled: pkg.fixedItemsEnabled !== false,
-    fixedItems: Array.isArray(pkg.fixedItems) ? pkg.fixedItems : [],
-    selectionGroups: Array.isArray(pkg.selectionGroups) ? pkg.selectionGroups : [],
-    optionalItems: Array.isArray(pkg.optionalItems) ? pkg.optionalItems : [],
-    freeItems: Array.isArray(pkg.freeItems) ? pkg.freeItems : [],
-    quantityOffers: Array.isArray(pkg.quantityOffers) ? pkg.quantityOffers : [],
+    fixedItems: uniqueFoodRows(pkg.fixedItems),
+    selectionGroups: (Array.isArray(pkg.selectionGroups) ? pkg.selectionGroups : []).map(
+      (group) => ({ ...group, items: uniqueFoodRows(group?.items) }),
+    ),
+    optionalItems: uniqueFoodRows(pkg.optionalItems),
+    freeItems: uniqueFoodRows(pkg.freeItems),
+    quantityOffers: (Array.isArray(pkg.quantityOffers) ? pkg.quantityOffers : []).map(
+      (offer) => ({ ...offer, freeItems: uniqueFoodRows(offer?.freeItems) }),
+    ),
     offerRule: pkg.offerRule === 'tier' ? 'tier' : 'stack',
     promo: {
       titleEn: '', titleAr: '', badgeEn: '', badgeAr: '',
@@ -227,39 +253,102 @@ export function groupLimits(group) {
   const exact = group.exact === null || group.exact === undefined || group.exact === ''
     ? null
     : Number(group.exact)
-  if (exact !== null && Number.isFinite(exact)) return { min: exact, max: exact, exact }
+  if (exact !== null && Number.isFinite(exact)) {
+    const value = Math.max(0, Math.floor(exact))
+    return { min: value, max: value, exact: value }
+  }
   return {
-    min: Math.max(0, Number(group.min) || 0),
+    min: Math.max(0, Math.floor(Number(group.min) || 0)),
     max: group.max === null || group.max === undefined || group.max === ''
       ? Infinity
-      : Math.max(0, Number(group.max) || 0),
+      : Math.max(0, Math.floor(Number(group.max) || 0)),
     exact: null,
   }
 }
 
-export function validateSelections(rawPkg, selections = {}) {
+// Per-item repeat cap. An explicit 0 means the item cannot be selected;
+// only a missing/blank limit means unlimited.
+export function repeatLimitFor(group) {
+  if (!group?.allowRepeat) return 1
+  if (group.repeatLimit === null || group.repeatLimit === undefined || group.repeatLimit === '') {
+    return Infinity
+  }
+  const limit = Number(group.repeatLimit)
+  return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : Infinity
+}
+
+export function optionalMaxQty(item) {
+  if (item?.maxQty === null || item?.maxQty === undefined || item?.maxQty === '') return Infinity
+  const max = Number(item.maxQty)
+  return Number.isFinite(max) ? Math.max(0, Math.floor(max)) : Infinity
+}
+
+// How many selections a group can actually supply. With a food catalogue,
+// deleted / inactive / unavailable items do not count toward capacity.
+export function groupCapacity(group, foodsById = null) {
+  const items = uniqueFoodRows(group?.items)
+  const usable = foodsById
+    ? items.filter((item) => isFoodSelectable(foodsById[item.foodId]))
+    : items
+  const repeatLimit = repeatLimitFor(group)
+  if (repeatLimit === Infinity) return usable.length ? Infinity : 0
+  return usable.length * repeatLimit
+}
+
+// Apply one stepper change. Increasing is capped by the group maximum and
+// repeat limit; decreasing is always allowed, even when the current total
+// is already over the maximum (e.g. editing a cart package after the admin
+// lowered the max) so the customer can step back down instead of being stuck.
+export function applyGroupQty(group, currentSelections, foodId, nextQty) {
+  const current = { ...(currentSelections || {}) }
+  const previousQty = intQty(current[foodId])
+  const requested = Number(nextQty)
+  if (!Number.isFinite(requested)) return current
+  let next = Math.max(0, Math.floor(requested))
+  if (next > previousQty) {
+    const { max } = groupLimits(group)
+    const total = Object.values(current).reduce((sum, qty) => sum + intQty(qty), 0)
+    next = Math.min(next, repeatLimitFor(group), previousQty + Math.max(0, max - total))
+    if (next <= previousQty) return current
+  }
+  if (next === 0) delete current[foodId]
+  else current[foodId] = next
+  return current
+}
+
+export function validateSelections(rawPkg, selections = {}, foodsById = null) {
   const pkg = normalizePackage(rawPkg)
   const errors = []
   if (!pkg) return { ok: false, errors: ['Package not found'] }
+  const checkQty = (label, qty) => {
+    const value = Number(qty)
+    if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
+      errors.push(`${label}: quantity must be a whole number of 0 or more`)
+      return 0
+    }
+    return value
+  }
+  const checkFood = (label, foodId) => {
+    if (!foodsById) return
+    const food = foodsById[foodId]
+    if (!food) errors.push(`${label}: a selected item is no longer on the menu`)
+    else if (!isFoodSelectable(food)) {
+      errors.push(`${label}: ${food.nameEn || 'a selected item'} is currently unavailable`)
+    }
+  }
   pkg.selectionGroups.forEach((group) => {
     const chosen = selections.groups?.[group.id] || {}
-    const entries = Object.entries(chosen).filter(([, qty]) => Number(qty) > 0)
-    const total = entries.reduce((sum, [, qty]) => sum + Number(qty), 0)
-    const { min, max, exact } = groupLimits(group)
     const name = group.nameEn || 'Selection'
-    if (exact !== null && total !== exact) {
-      errors.push(`${name}: choose exactly ${exact} (currently ${total})`)
-    } else {
-      if (total < min) errors.push(`${name}: choose at least ${min} (currently ${total})`)
-      if (total > max) errors.push(`${name}: choose at most ${max} (currently ${total})`)
-    }
     const allowed = new Set((group.items || []).map((item) => item.foodId))
-    entries.forEach(([foodId, qty]) => {
+    let total = 0
+    Object.entries(chosen).forEach(([foodId, qty]) => {
+      const value = checkQty(name, qty)
+      if (value === 0) return
+      total += value
       if (!allowed.has(foodId)) errors.push(`${name}: an item is not part of this group`)
-      const repeatLimit = group.allowRepeat
-        ? (group.repeatLimit ? Number(group.repeatLimit) : Infinity)
-        : 1
-      if (Number(qty) > repeatLimit) {
+      else checkFood(name, foodId)
+      const repeatLimit = repeatLimitFor(group)
+      if (value > repeatLimit) {
         errors.push(
           group.allowRepeat
             ? `${name}: the same item can be selected at most ${repeatLimit} times`
@@ -267,10 +356,27 @@ export function validateSelections(rawPkg, selections = {}) {
         )
       }
     })
+    const { min, max, exact } = groupLimits(group)
+    if (exact !== null && total !== exact) {
+      errors.push(`${name}: choose exactly ${exact} (currently ${total})`)
+    } else {
+      if (total < min) errors.push(`${name}: choose at least ${min} (currently ${total})`)
+      if (total > max) errors.push(`${name}: choose at most ${max} (currently ${total})`)
+    }
+  })
+  const optionalIds = new Set((pkg.optionalItems || []).map((item) => item.foodId))
+  Object.entries(selections.optional || {}).forEach(([foodId, qty]) => {
+    const value = checkQty('Optional items', qty)
+    if (value === 0) return
+    if (!optionalIds.has(foodId)) {
+      errors.push('Optional items: an item is not part of this package')
+      return
+    }
+    checkFood('Optional items', foodId)
   })
   ;(pkg.optionalItems || []).forEach((item) => {
-    const qty = Number(selections.optional?.[item.foodId] || 0)
-    const maxQty = item.maxQty ? Number(item.maxQty) : Infinity
+    const qty = intQty(selections.optional?.[item.foodId])
+    const maxQty = optionalMaxQty(item)
     if (qty > maxQty) errors.push(`Optional item quantity cannot exceed ${maxQty}`)
   })
   return { ok: errors.length === 0, errors }
@@ -314,7 +420,7 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
   pkg.selectionGroups.forEach((group) => {
     const chosen = selections.groups?.[group.id] || {}
     ;(group.items || []).forEach((item) => {
-      const count = Number(chosen[item.foodId] || 0)
+      const count = intQty(chosen[item.foodId])
       if (count > 0) {
         const charge = money(item.extraCharge)
         extraPerPackage += charge * count
@@ -325,7 +431,7 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
 
   const optionalLines = []
   ;(pkg.optionalItems || []).forEach((item) => {
-    const count = Number(selections.optional?.[item.foodId] || 0)
+    const count = intQty(selections.optional?.[item.foodId])
     if (count > 0) {
       const charge = money(item.extraCharge)
       extraPerPackage += charge * count
@@ -338,12 +444,12 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
   const total = money(unitPrice * qty)
 
   const fixedLines = pkg.fixedItemsEnabled
-    ? (pkg.fixedItems || []).map((item) => foodLine(foodsById, item.foodId, Number(item.qty) || 1))
+    ? (pkg.fixedItems || []).map((item) => foodLine(foodsById, item.foodId, intQty(item.qty) || 1))
     : []
 
   // Free items configured on the package apply per package ordered.
   const freeLines = (pkg.freeItems || []).map((item) => ({
-    ...foodLine(foodsById, item.foodId, (Number(item.qty) || 1) * qty),
+    ...foodLine(foodsById, item.foodId, (intQty(item.qty) || 1) * qty),
     source: 'package',
     conditionEn: item.conditionEn || '',
     conditionAr: item.conditionAr || '',
@@ -359,7 +465,7 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
   appliedOffers.forEach((offer) => {
     ;(offer.freeItems || []).forEach((item) => {
       offerFreeLines.push({
-        ...foodLine(foodsById, item.foodId, Number(item.qty) || 1),
+        ...foodLine(foodsById, item.foodId, intQty(item.qty) || 1),
         source: 'quantity-offer',
         offerId: offer.id,
         messageEn: offer.messageEn || '',
@@ -424,9 +530,13 @@ export function buildPackageSnapshot(rawPkg, selections, quantity, foodsById) {
   }
 }
 
-export function packagesForSection(packages, sectionId) {
+// Only customer-visible packages: a section whose packages are all
+// inactive/paused/expired-hidden returns [] so the menu never renders an
+// empty section heading.
+export function packagesForSection(packages, sectionId, now = new Date()) {
   return normalizePackages(packages)
     .filter((pkg) => pkg.sectionId === sectionId)
+    .filter((pkg) => packageVisibility(pkg, now).visible)
     .sort((a, b) => a.order - b.order || a.nameEn.localeCompare(b.nameEn))
 }
 
@@ -442,7 +552,7 @@ export function highlightedPackages(packages, place, now = new Date()) {
 // missing Arabic) are shown but the owner may still proceed.
 // Each issue is { field, message }; `field` is a stable path the editor
 // uses to scroll to / highlight the offending control.
-export function validatePackage(rawPkg, { sections = null } = {}) {
+export function validatePackage(rawPkg, { sections = null, foods = null } = {}) {
   const pkg = normalizePackage(rawPkg)
   const errors = []
   const warnings = []
@@ -451,6 +561,10 @@ export function validatePackage(rawPkg, { sections = null } = {}) {
   if (!pkg) {
     return { ok: false, errors: [{ field: 'nameEn', message: 'Package not found.' }], warnings }
   }
+
+  const foodsById = Array.isArray(foods)
+    ? Object.fromEntries(foods.filter(Boolean).map((food) => [food.id, food]))
+    : null
 
   if (!pkg.nameEn.trim()) err('nameEn', 'English name is required.')
   if (!pkg.nameAr.trim()) warn('nameAr', 'Arabic name is empty — Arabic customers will see the English name.')
@@ -475,18 +589,40 @@ export function validatePackage(rawPkg, { sections = null } = {}) {
     else if (section.active === false) warn('sectionId', 'The chosen menu section is hidden, so this package will not show there.')
   }
 
-  const checkFoodRows = (rows, key, label) => {
-    ;(rows || []).forEach((row, index) => {
+  const checkFoodRows = (rows, key, label, rawRows = rows) => {
+    const seen = new Set()
+    ;(rawRows || []).forEach((row, index) => {
       const at = `${key}.${row?.id || index}`
-      if (!row?.foodId) err(`${at}.foodId`, `${label}: choose a food item.`)
+      if (!row?.foodId) {
+        err(`${at}.foodId`, `${label}: choose a food item.`)
+        return
+      }
+      if (seen.has(row.foodId)) {
+        err(`${at}.foodId`, `${label}: the same item is listed more than once — remove the duplicate row.`)
+      }
+      seen.add(row.foodId)
+      if (foodsById && !foodsById[row.foodId]) {
+        err(`${at}.foodId`, `${label}: this item is no longer on the menu — remove it or choose another item.`)
+      } else if (foodsById && !isFoodSelectable(foodsById[row.foodId])) {
+        warn(`${at}.foodId`, `${label}: ${foodsById[row.foodId].nameEn || 'this item'} is currently unavailable, so customers cannot select it.`)
+      }
       if (row?.extraCharge !== undefined && !(Number(row.extraCharge) >= 0)) {
         err(`${at}.extraCharge`, `${label}: extra charge must be 0 or more.`)
       }
+      if (row?.qty !== undefined && !(Number.isInteger(Number(row.qty)) && Number(row.qty) >= 1)) {
+        err(`${at}.qty`, `${label}: quantity must be a whole number of at least 1.`)
+      }
+      if (
+        row?.maxQty !== undefined && row?.maxQty !== null && row?.maxQty !== '' &&
+        !(Number.isInteger(Number(row.maxQty)) && Number(row.maxQty) >= 0)
+      ) {
+        err(`${at}.maxQty`, `${label}: maximum quantity must be a whole number of 0 or more.`)
+      }
     })
   }
-  if (pkg.fixedItemsEnabled) checkFoodRows(pkg.fixedItems, 'fixedItems', 'Included items')
-  checkFoodRows(pkg.optionalItems, 'optionalItems', 'Optional items')
-  checkFoodRows(pkg.freeItems, 'freeItems', 'Free items')
+  if (pkg.fixedItemsEnabled) checkFoodRows(pkg.fixedItems, 'fixedItems', 'Included items', rawPkg?.fixedItems)
+  checkFoodRows(pkg.optionalItems, 'optionalItems', 'Optional items', rawPkg?.optionalItems)
+  checkFoodRows(pkg.freeItems, 'freeItems', 'Free items', rawPkg?.freeItems)
 
   pkg.selectionGroups.forEach((group, index) => {
     const at = `selectionGroups.${group.id || index}`
@@ -494,27 +630,41 @@ export function validatePackage(rawPkg, { sections = null } = {}) {
     const min = Number(group.min) || 0
     const max = group.max === null || group.max === undefined || group.max === '' ? null : Number(group.max)
     const exact = group.exact === null || group.exact === undefined || group.exact === '' ? null : Number(group.exact)
-    if (min < 0) err(`${at}.min`, `${name}: minimum cannot be below 0.`)
-    if (max !== null && max < 0) err(`${at}.max`, `${name}: maximum cannot be below 0.`)
-    if (exact !== null && exact < 0) err(`${at}.exact`, `${name}: exact number cannot be below 0.`)
+    ;[['min', min], ['max', max], ['exact', exact]].forEach(([field, value]) => {
+      if (value === null) return
+      if (value < 0) err(`${at}.${field}`, `${name}: ${field === 'min' ? 'minimum' : field === 'max' ? 'maximum' : 'exact number'} cannot be below 0.`)
+      else if (!Number.isInteger(value)) err(`${at}.${field}`, `${name}: selection numbers must be whole numbers.`)
+    })
+    if (
+      group.allowRepeat && group.repeatLimit !== null && group.repeatLimit !== undefined && group.repeatLimit !== '' &&
+      !(Number.isInteger(Number(group.repeatLimit)) && Number(group.repeatLimit) >= 0)
+    ) {
+      err(`${at}.repeatLimit`, `${name}: repeat limit must be a whole number of 0 or more.`)
+    }
     if (exact === null && max !== null && min > max) {
       err(`${at}.min`, `${name}: minimum (${min}) is more than maximum (${max}). Lower the minimum or raise the maximum.`)
     }
     const needed = exact !== null ? exact : min
+    const capacity = groupCapacity(group, foodsById)
     if (needed > 0 && !(group.items || []).length) {
       err(`${at}.items`, `${name}: customers must choose ${needed}, but the group has no items to choose from.`)
+    } else if (needed > capacity) {
+      err(
+        `${at}.items`,
+        `${name}: customers must choose ${needed}, but only ${capacity} selection${capacity === 1 ? '' : 's'} can be made from the available items${group.allowRepeat ? ' with the repeat limit' : ' without repeats'}. Add items, allow repeats, or lower the required number.`,
+      )
     }
-    if (max !== null && !group.allowRepeat && max > (group.items || []).length && (group.items || []).length) {
-      warn(`${at}.max`, `${name}: maximum is ${max} but there are only ${group.items.length} different items and repeats are off.`)
+    if (max !== null && capacity !== Infinity && max > capacity && (group.items || []).length) {
+      warn(`${at}.max`, `${name}: maximum is ${max} but only ${capacity} selection${capacity === 1 ? '' : 's'} can be made from the available items.`)
     }
-    checkFoodRows(group.items, `${at}.items`, name)
+    checkFoodRows(group.items, `${at}.items`, name, rawPkg?.selectionGroups?.[index]?.items)
   })
 
   pkg.quantityOffers.forEach((offer, index) => {
     const at = `quantityOffers.${offer.id || index}`
     if (!(Number(offer.minQty) >= 1)) err(`${at}.minQty`, 'Quantity offer: buy quantity must be at least 1.')
     if (!(offer.freeItems || []).length) warn(`${at}.freeItems`, 'Quantity offer has no free items, so it gives the customer nothing.')
-    checkFoodRows(offer.freeItems, `${at}.freeItems`, 'Quantity offer free items')
+    checkFoodRows(offer.freeItems, `${at}.freeItems`, 'Quantity offer free items', rawPkg?.quantityOffers?.[index]?.freeItems)
   })
 
   const { weekdays, dateRange, dailyTime } = pkg.schedule

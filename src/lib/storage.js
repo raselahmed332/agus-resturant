@@ -196,9 +196,10 @@ export function sanitizeTableNumber(value) {
 //  - missing, inactive or unavailable lines are removed (reported),
 //  - price-changed lines are repriced to the published price (reported),
 //  - names/images/calories refresh from published for kept food lines.
-// Package lines: removed when the package is missing/inactive/paused or the
-// caller's availability check fails; repriced by the base-price delta only,
-// preserving the snapshot's chosen extras (options.packageUnitPrice(pkg, qty)
+// Package lines: removed when the package is missing/inactive/paused, the
+// caller's availability check fails, or a selected/optional item has sold
+// out, been hidden/deleted or dropped from the package; repriced from the
+// current base price plus current extra charges (options.packageUnitPrice
 // supplies the current base unit price, e.g. quantity tiers).
 // Returns { items, removed, priceChanges, changed } and never mutates input.
 export function revalidateCart(cart, published, options = {}) {
@@ -212,7 +213,7 @@ export function revalidateCart(cart, published, options = {}) {
 
   ;(Array.isArray(cart) ? cart : []).forEach((item) => {
     if (!item) return
-    const qty = Math.max(0, Number(item.qty) || 0)
+    const qty = Math.max(0, Math.floor(Number(item.qty) || 0))
     if (!qty) {
       removed.push({ foodId: item.foodId, nameEn: item.nameEn || '', reason: 'unavailable' })
       return
@@ -230,28 +231,75 @@ export function revalidateCart(cart, published, options = {}) {
         return
       }
       const snapshot = item.packageSnapshot || {}
+      // Selected/optional items are revalidated too: a chosen dish that has
+      // since sold out, been hidden or deleted (or dropped from the package)
+      // removes the line with a notice, never confirms silently.
+      const currentExtraByFood = new Map()
+      ;(pkg.selectionGroups || []).forEach((group) => {
+        ;(group.items || []).forEach((row) => {
+          if (row?.foodId && !currentExtraByFood.has(row.foodId)) {
+            currentExtraByFood.set(row.foodId, money(row.extraCharge))
+          }
+        })
+      })
+      const currentOptionalExtra = new Map()
+      ;(pkg.optionalItems || []).forEach((row) => {
+        if (row?.foodId && !currentOptionalExtra.has(row.foodId)) {
+          currentOptionalExtra.set(row.foodId, money(row.extraCharge))
+        }
+      })
+      const selectedLines = Array.isArray(snapshot.selectedItems) ? snapshot.selectedItems : []
+      const optionalLines = Array.isArray(snapshot.optionalItems) ? snapshot.optionalItems : []
+      const lineInvalid = (line, extraMap) => {
+        const food = foodById.get(line?.foodId)
+        return !food || food.active === false || food.available === false || !extraMap.has(line.foodId)
+      }
+      if (
+        selectedLines.some((line) => lineInvalid(line, currentExtraByFood)) ||
+        optionalLines.some((line) => lineInvalid(line, currentOptionalExtra))
+      ) {
+        removed.push({ foodId: item.foodId, nameEn: item.nameEn || pkg.nameEn || '', reason: 'unavailable' })
+        return
+      }
+      // Extra charges are repriced from the published package, like the
+      // base price, and reported through the same price-change notice.
+      const refreshLines = (lines, extraMap) =>
+        lines.map((line) => ({ ...line, extraCharge: extraMap.get(line.foodId) ?? money(line.extraCharge) }))
+      const nextSelected = refreshLines(selectedLines, currentExtraByFood)
+      const nextOptional = refreshLines(optionalLines, currentOptionalExtra)
+      const hasSelectionSnapshot = selectedLines.length > 0 || optionalLines.length > 0
       const oldBase = money(snapshot.baseUnitPrice ?? item.price)
       const newBase = money(
         options.packageUnitPrice ? options.packageUnitPrice(pkg, qty) : pkg.price,
       )
       const oldPrice = money(item.price)
-      const newPrice = money(oldPrice + (newBase - oldBase))
+      const newExtra = hasSelectionSnapshot
+        ? money(
+            [...nextSelected, ...nextOptional].reduce(
+              (sum, line) => sum + money(line.extraCharge) * (Math.floor(Number(line.qty)) || 0),
+              0,
+            ),
+          )
+        : money(snapshot.extraPerPackage ?? oldPrice - oldBase)
+      const newPrice = money(newBase + newExtra)
       if (newPrice !== oldPrice) {
         priceChanges.push({ foodId: item.foodId, nameEn: item.nameEn || pkg.nameEn, oldPrice, newPrice })
-        items.push({
-          ...item,
-          qty,
-          price: newPrice,
-          packageSnapshot: {
-            ...snapshot,
-            baseUnitPrice: newBase,
-            unitPrice: newPrice,
-            total: money(newPrice * qty),
-          },
-        })
-      } else {
-        items.push(item)
       }
+      items.push({
+        ...item,
+        qty,
+        price: newPrice,
+        packageSnapshot: {
+          ...snapshot,
+          baseUnitPrice: newBase,
+          extraPerPackage: newExtra,
+          unitPrice: newPrice,
+          total: money(newPrice * qty),
+          ...(hasSelectionSnapshot
+            ? { selectedItems: nextSelected, optionalItems: nextOptional }
+            : {}),
+        },
+      })
       return
     }
 
