@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, RotateCcw, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { useModalOverlay } from './dialog'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 4
@@ -47,7 +48,7 @@ function ImageZoomViewer({ src, alt, onClose }) {
   const [interacting, setInteracting] = useState(false)
   const frameRef = useRef(null)
   const imageRef = useRef(null)
-  const closeRef = useRef(null)
+  const panelRef = useRef(null)
   const pointersRef = useRef(new Map())
   const pinchRef = useRef(null)
   const dragRef = useRef(null)
@@ -88,14 +89,15 @@ function ImageZoomViewer({ src, alt, onClose }) {
     [reset],
   )
 
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    closeRef.current?.focus()
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        onClose?.()
-      } else if (event.key === '+' || event.key === '=') {
+  // Focus trap + restore, Escape, and nested-overlay scroll lock; zoom
+  // keys only fire while this viewer is the topmost overlay.
+  useModalOverlay({
+    active: true,
+    panelRef,
+    onClose: () => onClose?.(),
+    initialFocus: '[data-autofocus]',
+    onKeyDown: (event) => {
+      if (event.key === '+' || event.key === '=') {
         event.preventDefault()
         zoomTo(scaleRef.current * 1.25)
       } else if (event.key === '-') {
@@ -105,13 +107,8 @@ function ImageZoomViewer({ src, alt, onClose }) {
         event.preventDefault()
         reset()
       }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = previous
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [onClose, reset, zoomTo])
+    },
+  })
 
   useEffect(() => {
     const frame = frameRef.current
@@ -243,15 +240,17 @@ function ImageZoomViewer({ src, alt, onClose }) {
 
   return (
     <div
+      ref={panelRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`${alt} image viewer`}
-      className="fixed inset-0 z-[1000] flex flex-col bg-black/95 text-white animate-fade-in"
+      className="fixed inset-0 z-[1000] flex flex-col bg-black/95 text-white animate-fade-in outline-none"
     >
       <div className="relative z-20 flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <p className="truncate text-sm font-medium text-white/85">{alt}</p>
         <button
-          ref={closeRef}
+          data-autofocus
           type="button"
           onClick={onClose}
           aria-label="Close image viewer"

@@ -98,6 +98,11 @@
     font-family: 'Cairo', system-ui, sans-serif;
     direction: rtl;
   }
+  .price {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
   .input-base {
     @apply h-12 w-full rounded-xl border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted/70 transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60;
   }
@@ -127,6 +132,39 @@
   }
   .no-tap-highlight {
     -webkit-tap-highlight-color: transparent;
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .bottom-safe {
+    bottom: env(safe-area-inset-bottom);
+  }
+  .mb-safe {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Dark-mode price contrast: #b5122b on #242424 is ~2.4:1; bright variant passes for large/bold prices. */
+.dark .price.text-primary {
+  color: var(--primary-bright);
+}
+.dark .eyebrow {
+  color: var(--primary-bright);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

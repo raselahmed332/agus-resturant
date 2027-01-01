@@ -1,22 +1,35 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
-import '@fontsource/playfair-display/500.css'
-import '@fontsource/playfair-display/600.css'
-import '@fontsource/playfair-display/700.css'
-import '@fontsource/cairo/400.css'
-import '@fontsource/cairo/500.css'
-import '@fontsource/cairo/600.css'
-import '@fontsource/cairo/700.css'
+// Subsetted fonts only: Latin for Inter/Playfair, Arabic+Latin for Cairo
+// (the default imports also shipped Cyrillic/Greek/Vietnamese subsets).
+import '@fontsource/inter/latin-400.css'
+import '@fontsource/inter/latin-500.css'
+import '@fontsource/inter/latin-600.css'
+import '@fontsource/inter/latin-700.css'
+import '@fontsource/playfair-display/latin-500.css'
+import '@fontsource/playfair-display/latin-600.css'
+import '@fontsource/playfair-display/latin-700.css'
+import '@fontsource/cairo/arabic-400.css'
+import '@fontsource/cairo/arabic-500.css'
+import '@fontsource/cairo/arabic-600.css'
+import '@fontsource/cairo/arabic-700.css'
+import '@fontsource/cairo/latin-400.css'
+import '@fontsource/cairo/latin-500.css'
+import '@fontsource/cairo/latin-600.css'
+import '@fontsource/cairo/latin-700.css'
 import './index.css'
 import App from './App.jsx'
 
 const githubPagesRoute = new URLSearchParams(window.location.search).get('p')
-if (githubPagesRoute) {
+// Only restore same-site absolute paths from the GitHub Pages 404 redirect;
+// reject protocol-relative/backslash values so ?p= cannot bounce off-site.
+if (
+  githubPagesRoute &&
+  githubPagesRoute.startsWith('/') &&
+  !githubPagesRoute.startsWith('//') &&
+  !githubPagesRoute.includes('\\')
+) {
   window.history.replaceState(
     null,
     '',

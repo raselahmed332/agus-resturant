@@ -172,7 +172,7 @@ export function HomepageManagerPage() {
         }
       />
 
-      <PublishBar label="homepage" />
+      <PublishBar pageId="homepage" label="homepage" previewHref="/?preview=homepage" />
 
       <AdminNote tone="info">
         Drag sections to reorder them, or use the arrow buttons on smaller screens. The public homepage always uses
@@ -254,7 +254,7 @@ export function HomepageManagerPage() {
                   Edit
                 </Link>
                 <Link
-                  to={sectionPreviewAnchors[section.type] || '/?preview=draft'}
+                  to={sectionPreviewAnchors[section.type] || '/?preview=homepage'}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Preview ${section.title}`}

@@ -90,7 +90,7 @@ export function OrderHistoryPage() {
                     <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-3.5">
                       <div>
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Total</p>
-                        <p className="font-display text-2xl font-semibold text-primary">{formatSAR(order.total)}</p>
+                        <p className="price text-2xl font-semibold text-primary">{formatSAR(order.total)}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Link

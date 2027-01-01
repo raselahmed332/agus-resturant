@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
+import { PackageSnapshotDetails } from './OrderBits'
 import { ArrowLeft, Clock3, History, ShieldCheck } from 'lucide-react'
 import { useStore } from '../../store/AppStore'
 import { usePageMeta } from '../../lib/usePageMeta'
@@ -82,10 +83,11 @@ export function OrderDetailsPage() {
                         {formatSAR(item.price)} × {item.qty}
                       </p>
                     </div>
-                    <p className="shrink-0 font-display text-lg font-semibold text-foreground">
+                    <p className="price shrink-0 text-lg font-bold text-foreground">
                       {formatSAR(item.subtotal)}
                     </p>
                   </div>
+                  <PackageSnapshotDetails item={item} />
                 </div>
               </li>
             ))}
@@ -93,7 +95,7 @@ export function OrderDetailsPage() {
           <div className="flex items-center justify-between border-t border-border px-5 py-4 sm:px-6">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Total</p>
-              <p className="font-display text-2xl font-semibold text-primary">{formatSAR(order.total)}</p>
+              <p className="price text-2xl font-semibold text-primary">{formatSAR(order.total)}</p>
             </div>
             <div className="flex gap-2">
               <Link

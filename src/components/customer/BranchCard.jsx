@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Clock3, MapPin, Navigation, Phone } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { cn } from '../../lib/utils'
@@ -8,6 +9,7 @@ function safeUrl(value, fallback) {
 }
 
 export function BranchCard({ branch, className }) {
+  const [mapLoaded, setMapLoaded] = useState(false)
   const coordinates = `${branch.lat},${branch.lng}`
   const mapSrc = safeUrl(
     branch.mapEmbed,
@@ -22,11 +24,12 @@ export function BranchCard({ branch, className }) {
   return (
     <article
       className={cn(
-        'group overflow-hidden rounded-2xl border border-border bg-card shadow-soft transition-all duration-300 hover:border-primary/25 hover:shadow-lift',
+        'group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-soft transition-all duration-300 hover:border-primary/25 hover:shadow-lift',
         className,
       )}
     >
-      <div className="relative h-[210px] w-full bg-surface">
+      <div className="relative h-[210px] w-full shrink-0 bg-surface">
+        {mapLoaded ? (
         <iframe
           title={`Map for ${branch.nameEn}`}
           src={mapSrc}
@@ -38,6 +41,20 @@ export function BranchCard({ branch, className }) {
           referrerPolicy="no-referrer-when-downgrade"
           className="h-full w-full grayscale-[15%] transition duration-500 group-hover:grayscale-0"
         />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMapLoaded(true)}
+            aria-label={`Load map for ${branch.nameEn}`}
+            className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-primary/10 via-surface to-primary/5 px-6 text-center transition hover:from-primary/15 focus-ring"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-white shadow-soft">
+              <MapPin className="h-5 w-5" />
+            </span>
+            <span className="text-xs font-semibold text-foreground">Tap to load map</span>
+            <span className="arabic text-[11px] text-muted" dir="rtl">اضغط لتحميل الخريطة</span>
+          </button>
+        )}
         <div className="pointer-events-none absolute left-3 top-3">
           <Badge variant="dark" className="backdrop-blur">
             <MapPin className="h-3 w-3" />
@@ -46,7 +63,7 @@ export function BranchCard({ branch, className }) {
         </div>
       </div>
 
-      <div className="p-5">
+      <div className="flex flex-1 flex-col p-5">
         <div className="grid grid-cols-2 gap-3">
           <h3 className="text-pretty text-base font-semibold leading-snug text-foreground">{branch.nameEn}</h3>
           <h3 className="arabic text-right text-base font-semibold leading-snug text-foreground" dir="rtl">
@@ -69,7 +86,7 @@ export function BranchCard({ branch, className }) {
           </a>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
           <a
             href={directions}
             target="_blank"

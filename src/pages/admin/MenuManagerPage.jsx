@@ -296,7 +296,7 @@ export function MenuManagerPage() {
           </Button>
         }
       />
-      <PublishBar label="menu" previewHref="/menu?preview=draft" />
+      <PublishBar pageId="menu" label="menu" previewHref="/menu?preview=menu" />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Tabs

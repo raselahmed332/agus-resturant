@@ -37,7 +37,7 @@ export function HeroPage() {
           </Badge>
         }
       />
-      <PublishBar label="hero slider" previewHref="/?preview=draft" />
+      <PublishBar pageId="hero" label="hero slider" previewHref="/?preview=hero" />
       <HeroEditor content={working} autoNew={autoNew} />
     </div>
   )

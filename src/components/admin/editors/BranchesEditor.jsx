@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ExternalLink, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useStore } from '../../../store/AppStore'
 import { useToast } from '../../ui/toast'
@@ -237,10 +238,10 @@ export function BranchesEditor({ content }) {
             <div className="mt-4 rounded-xl border border-border bg-surface px-3.5 py-3">
               <p className="text-[11px] leading-5 text-muted">
                 Need to add or delete a branch, or edit its map marker?{' '}
-                <a href="/admin/branches" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                <Link to="/admin/branches" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                   Open Branch Management
                   <ExternalLink className="h-3 w-3" />
-                </a>
+                </Link>
               </p>
             </div>
           </CardContent>

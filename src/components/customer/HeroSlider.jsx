@@ -41,13 +41,19 @@ export function HeroSlider({ slides }) {
   }
 
   const handleTouchStart = (event) => {
-    touchStart.current = event.changedTouches[0]?.clientX ?? null
+    const touch = event.changedTouches[0]
+    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null
   }
 
   const handleTouchEnd = (event) => {
-    if (touchStart.current === null) return
-    const delta = (event.changedTouches[0]?.clientX ?? touchStart.current) - touchStart.current
-    if (Math.abs(delta) > 50) go(delta < 0 ? 1 : -1)
+    if (!touchStart.current) return
+    const touch = event.changedTouches[0]
+    const deltaX = (touch?.clientX ?? touchStart.current.x) - touchStart.current.x
+    const deltaY = (touch?.clientY ?? touchStart.current.y) - touchStart.current.y
+    // Only treat clearly-horizontal swipes as slide changes; vertical scroll wins.
+    if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5) {
+      go(deltaX < 0 ? 1 : -1)
+    }
     touchStart.current = null
   }
 
@@ -82,14 +88,14 @@ export function HeroSlider({ slides }) {
         </div>
       ))}
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20" />
-      <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/25" />
+      <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/25 to-transparent" />
 
       <div className="site-container relative flex h-full flex-col justify-end pb-24 pt-24 sm:justify-center sm:pb-20">
         <div key={slide.id} className="max-w-2xl animate-slide-up">
-          <p className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.4em] text-white/70 sm:text-[11px]">
-            <span className="h-px w-8 bg-[#E52B48]" />
-            AGUS Restaurant · Japanese Dining
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold uppercase leading-relaxed tracking-[0.22em] text-white/80 sm:text-[11px] sm:tracking-[0.4em]">
+            <span className="h-px w-8 shrink-0 bg-[#E52B48]" />
+            <span className="min-w-0">AGUS Restaurant · Japanese Dining</span>
           </p>
           <h1 className="mt-5 text-balance font-display text-[34px] font-semibold leading-[1.08] text-white sm:text-5xl lg:text-6xl">
             {slide.headingEn}
@@ -111,17 +117,20 @@ export function HeroSlider({ slides }) {
               {slide.ctaTextEn || 'Explore Menu'}
             </AppLink>
             {slide.ctaTextAr ? (
-              <span className="arabic rounded-lg border border-white/20 px-4 py-2 text-sm text-white/80" dir="rtl">
-                {slide.ctaTextAr}
-              </span>
+              <AppLink
+                href={slide.link || '/menu'}
+                className="arabic inline-flex h-12 items-center justify-center rounded-xl border border-white/30 px-5 text-sm font-semibold text-white/90 backdrop-blur transition hover:border-white/60 hover:bg-white/10 focus-ring"
+              >
+                <span dir="rtl">{slide.ctaTextAr}</span>
+              </AppLink>
             ) : null}
           </div>
         </div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-6 z-10">
+      <div className="absolute inset-x-0 bottom-2 z-10 pb-safe sm:bottom-4">
         <div className="site-container flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2" role="tablist" aria-label="Choose slide">
+          <div className="flex items-center gap-0.5" role="tablist" aria-label="Choose slide">
             {activeSlides.map((item, itemIndex) => (
               <button
                 key={item.id}
@@ -130,11 +139,16 @@ export function HeroSlider({ slides }) {
                 aria-selected={itemIndex === index}
                 aria-label={`Go to slide ${itemIndex + 1}`}
                 onClick={() => setIndex(itemIndex)}
-                className={cn(
-                  'h-1.5 rounded-full transition-all duration-300',
-                  itemIndex === index ? 'w-8 bg-white' : 'w-3 bg-white/40 hover:bg-white/70',
-                )}
-              />
+                className="flex h-11 min-w-11 items-center justify-center rounded-full focus-ring"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'h-1.5 rounded-full transition-all duration-300',
+                    itemIndex === index ? 'w-8 bg-white' : 'w-3 bg-white/40 hover:bg-white/70',
+                  )}
+                />
+              </button>
             ))}
             <span className="ml-3 text-[11px] font-medium tabular-nums text-white/60">
               {String(index + 1).padStart(2, '0')} / {String(activeSlides.length).padStart(2, '0')}

@@ -18,6 +18,15 @@ export function SiteHeader() {
   }, [location.pathname, location.hash])
 
   useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)')
+    const onChange = (event) => {
+      if (event.matches) setMobileOpen(false)
+    }
+    media.addEventListener?.('change', onChange)
+    return () => media.removeEventListener?.('change', onChange)
+  }, [])
+
+  useEffect(() => {
     if (!mobileOpen) return undefined
     const onKey = (event) => {
       if (event.key === 'Escape') setMobileOpen(false)
@@ -36,7 +45,7 @@ export function SiteHeader() {
             <BrandLogo src={content.settings.logo || header.logo} className="h-9 md:h-10 lg:h-11" />
           </Link>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
+          <nav aria-label="Main navigation" className="scrollbar-hide hidden min-w-0 flex-1 items-center justify-center gap-4 overflow-x-auto px-2 md:flex lg:gap-7 lg:overflow-visible lg:px-0">
             {nav.map((item) => {
               const isHash = item.href.includes('#')
               const isHome = item.href === '/'
@@ -46,7 +55,7 @@ export function SiteHeader() {
                   <Link
                     key={item.id}
                     to={item.href}
-                    className="group relative py-2 text-[13px] font-medium tracking-wide text-foreground/75 transition hover:text-primary"
+                    className="group relative whitespace-nowrap py-2 text-xs font-medium tracking-wide text-foreground/75 lg:text-[13px] transition hover:text-primary"
                   >
                     {item.label}
                     <span className="absolute inset-x-0 -bottom-0.5 h-px scale-x-0 bg-primary transition-transform duration-300 group-hover:scale-x-100" />
@@ -60,7 +69,7 @@ export function SiteHeader() {
                   end={isHome}
                   className={({ isActive }) =>
                     cn(
-                      'group relative inline-flex items-center gap-1.5 py-2 text-[13px] font-medium tracking-wide transition',
+                      'group relative inline-flex items-center gap-1.5 whitespace-nowrap py-2 text-xs font-medium tracking-wide transition lg:text-[13px]',
                       isActive || (isMenu && location.pathname.startsWith('/menu'))
                         ? 'text-primary'
                         : 'text-foreground/75 hover:text-primary',
@@ -94,7 +103,7 @@ export function SiteHeader() {
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition hover:border-primary/40 hover:text-primary focus-ring md:hidden"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -103,7 +112,7 @@ export function SiteHeader() {
       </div>
 
       {mobileOpen ? (
-        <div className="border-t border-border bg-card lg:hidden animate-fade-in">
+        <div className="border-t border-border bg-card md:hidden animate-fade-in">
           <nav aria-label="Mobile navigation" className="site-container flex flex-col py-3">
             {nav.map((item) => (
               <Link

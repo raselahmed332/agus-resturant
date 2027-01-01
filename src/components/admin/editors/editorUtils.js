@@ -48,12 +48,12 @@ export function updateSlideOrder(draft, slideId, direction) {
 }
 
 export const sectionPreviewAnchors = {
-  header: '/?preview=draft',
-  hero: '/?preview=draft',
-  signature: '/?preview=draft#signature',
-  about: '/?preview=draft#about',
-  branches: '/?preview=draft#branches',
-  footer: '/?preview=draft#contact',
-  cta: '/?preview=draft',
-  quote: '/?preview=draft',
+  header: '/?preview=homepage',
+  hero: '/?preview=hero',
+  signature: '/?preview=homepage#signature',
+  about: '/?preview=about#about',
+  branches: '/?preview=branches#branches',
+  footer: '/?preview=footer#contact',
+  cta: '/?preview=homepage',
+  quote: '/?preview=homepage',
 }

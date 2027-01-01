@@ -8,9 +8,32 @@ import {
   useState,
 } from 'react'
 import { useLocation } from 'react-router-dom'
-import { KEYS, SEED_VERSION, readStorage, removeStorage, isStorageAvailable, writeStorage } from '../lib/storage'
+import {
+  KEYS,
+  SEED_VERSION,
+  clearLastStorageFailure,
+  getLastStorageFailure,
+  onStorageWriteFailure,
+  readStorage,
+  removeStorage,
+  isStorageAvailable,
+  revalidateCart,
+  sanitizeTableNumber,
+  writeStorage,
+} from '../lib/storage'
 import { createSeedContent, createSeedMeta, DEMO_ADMIN, DEFAULT_LOGO } from '../data/seed'
 import { uid } from '../lib/utils'
+import {
+  ADMIN_PAGES,
+  composeWorking,
+  extractSlice,
+  pageHasPending,
+  pageStatus,
+  publishPage as publishPageSlice,
+  routeEditToDrafts,
+  slicesEqual,
+} from '../lib/pageDrafts'
+import { normalizeMenuSections, normalizePackages, promotionStatus, unitPriceFor } from '../lib/packages'
 
 const StoreContext = createContext(null)
 
@@ -64,6 +87,8 @@ function normalizeContent(stored) {
     categories: Array.isArray(stored.categories) ? stored.categories : seed.categories,
     foods: Array.isArray(stored.foods) ? stored.foods : seed.foods,
     branchesList: Array.isArray(stored.branchesList) ? stored.branchesList : seed.branchesList,
+    packages: normalizePackages(Array.isArray(stored.packages) ? stored.packages : seed.packages),
+    menuSections: normalizeMenuSections(Array.isArray(stored.menuSections) ? stored.menuSections : seed.menuSections),
   }
 }
 
@@ -79,12 +104,40 @@ function getInitialContent() {
   return seed
 }
 
-function getInitialDraft() {
-  const stored = readStorage(KEYS.draft, null)
-  if (!stored) return null
-  const migrated = migrateMenuContent(stored)
-  if (migrated !== stored) writeStorage(KEYS.draft, migrated)
-  return normalizeContent(migrated)
+// Page-wise drafts (Fixing List #1). Migrates the old single global draft
+// into per-page drafts, keeping only pages that actually differ.
+function getInitialPageDrafts(published) {
+  const stored = readStorage(KEYS.pageDrafts, null)
+  if (stored && typeof stored === 'object') {
+    const drafts = {}
+    ADMIN_PAGES.forEach((page) => {
+      if (stored[page.id] && !slicesEqual(stored[page.id], extractSlice(published, page.id))) {
+        drafts[page.id] = stored[page.id]
+      }
+    })
+    return drafts
+  }
+  const legacy = readStorage(KEYS.draft, null)
+  if (!legacy) return {}
+  const legacyContent = normalizeContent(migrateMenuContent(legacy))
+  const drafts = {}
+  ADMIN_PAGES.forEach((page) => {
+    const slice = extractSlice(legacyContent, page.id)
+    if (!slicesEqual(slice, extractSlice(published, page.id))) drafts[page.id] = slice
+  })
+  writeStorage(KEYS.pageDrafts, drafts)
+  removeStorage(KEYS.draft)
+  return drafts
+}
+
+function getInitialPageMeta() {
+  const stored = readStorage(KEYS.pageMeta, null)
+  return stored && typeof stored === 'object' ? stored : {}
+}
+
+function getInitialPublishHistory() {
+  const stored = readStorage(KEYS.publishHistory, [])
+  return Array.isArray(stored) ? stored : []
 }
 
 function getInitialCart() {
@@ -97,7 +150,7 @@ function getInitialCart() {
       Number(item.price) >= 0 &&
       Number(item.qty) > 0 &&
       typeof item.nameEn === 'string',
-  )
+  ) // package snapshot lines (kind: 'package') pass the same shape check
 }
 
 function getInitialOrders() {
@@ -127,10 +180,31 @@ function getInitialSession() {
   return null
 }
 
+function getInitialTableNumber() {
+  return sanitizeTableNumber(readStorage(KEYS.tableNumber, ''))
+}
+
+// Persist only on change: the initial value already came from (or was just
+// written to) localStorage by its initializer, so re-writing every key on
+// mount — including the full content blob — is pure waste and can itself
+// trigger quota failures. Explicit saves still write immediately, and
+// writeStorage dedupes the effect write that follows them.
+function usePersist(key, value) {
+  const seenRef = useRef(value)
+  useEffect(() => {
+    if (seenRef.current === value) return
+    seenRef.current = value
+    if (value === null || value === undefined) removeStorage(key)
+    else writeStorage(key, value)
+  }, [key, value])
+}
+
 export function AppProvider({ children }) {
   const location = useLocation()
   const [published, setPublished] = useState(getInitialContent)
-  const [draft, setDraft] = useState(getInitialDraft)
+  const [pageDrafts, setPageDrafts] = useState(() => getInitialPageDrafts(published))
+  const [pageMeta, setPageMeta] = useState(getInitialPageMeta)
+  const [publishHistory, setPublishHistory] = useState(getInitialPublishHistory)
   const [cart, setCart] = useState(getInitialCart)
   const [orders, setOrders] = useState(getInitialOrders)
   const [theme, setThemeState] = useState(getInitialTheme)
@@ -144,17 +218,44 @@ export function AppProvider({ children }) {
     () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches,
   )
   const [cartOpen, setCartOpen] = useState(false)
-  const [storageOk] = useState(isStorageAvailable)
+  const [tableNumber, setTableNumberState] = useState(getInitialTableNumber)
+  const [cartNotice, setCartNotice] = useState(null)
+  const [storageProbeOk] = useState(isStorageAvailable)
+  const [storageWarning, setStorageWarning] = useState(getLastStorageFailure)
 
   const publishedRef = useRef(published)
+  const pageDraftsRef = useRef(pageDrafts)
+  const pageMetaRef = useRef(pageMeta)
+  const historyRef = useRef(publishHistory)
   const cartRef = useRef(cart)
+  const tableNumberRef = useRef(tableNumber)
   const confirmLock = useRef(false)
   useEffect(() => {
     publishedRef.current = published
   }, [published])
   useEffect(() => {
+    pageDraftsRef.current = pageDrafts
+  }, [pageDrafts])
+  useEffect(() => {
+    pageMetaRef.current = pageMeta
+  }, [pageMeta])
+  useEffect(() => {
+    historyRef.current = publishHistory
+  }, [publishHistory])
+  useEffect(() => {
     cartRef.current = cart
   }, [cart])
+  useEffect(() => {
+    tableNumberRef.current = tableNumber
+  }, [tableNumber])
+
+  // Surface writeStorage failures (quota / private mode) instead of
+  // pretending the save worked; see the banner rendered by this provider.
+  useEffect(() => onStorageWriteFailure(setStorageWarning), [])
+  const dismissStorageWarning = useCallback(() => {
+    clearLastStorageFailure()
+    setStorageWarning(null)
+  }, [])
 
   useEffect(() => {
     if (!window.matchMedia) return undefined
@@ -174,34 +275,20 @@ export function AppProvider({ children }) {
     root.style.colorScheme = resolvedTheme
   }, [resolvedTheme])
 
+  usePersist(KEYS.theme, theme)
+  usePersist(KEYS.content, published)
+  usePersist(KEYS.pageDrafts, pageDrafts)
+  usePersist(KEYS.pageMeta, pageMeta)
+  usePersist(KEYS.publishHistory, publishHistory)
+  usePersist(KEYS.cart, cart)
+  usePersist(KEYS.orders, orders)
+  usePersist(KEYS.tableNumber, tableNumber)
+  usePersist(KEYS.meta, meta)
+  usePersist(KEYS.profile, profile)
+  usePersist(KEYS.session, session)
   useEffect(() => {
-    writeStorage(KEYS.theme, theme)
-  }, [theme])
-  useEffect(() => {
-    writeStorage(KEYS.content, published)
-  }, [published])
-  useEffect(() => {
-    if (draft) writeStorage(KEYS.draft, draft)
-  }, [draft])
-  useEffect(() => {
-    writeStorage(KEYS.cart, cart)
-  }, [cart])
-  useEffect(() => {
-    writeStorage(KEYS.orders, orders)
-  }, [orders])
-  useEffect(() => {
-    writeStorage(KEYS.meta, meta)
-  }, [meta])
-  useEffect(() => {
-    writeStorage(KEYS.profile, profile)
-  }, [profile])
-  useEffect(() => {
-    writeStorage(KEYS.version, SEED_VERSION)
+    if (readStoredSeedVersion() !== SEED_VERSION) writeStorage(KEYS.version, SEED_VERSION)
   }, [])
-  useEffect(() => {
-    if (session) writeStorage(KEYS.session, session)
-    else removeStorage(KEYS.session)
-  }, [session])
 
   const recordActivity = useCallback((type, label, action = 'updated') => {
     setMeta((prev) => {
@@ -226,58 +313,116 @@ export function AppProvider({ children }) {
     })
   }, [])
 
+  // Edits are routed into the owning page's draft only (by changed keys),
+  // so one page's draft can never contain another page's pending changes.
   const updateDraft = useCallback(
     (recipe, activity) => {
-      setDraft((prev) => {
-        const base = prev ? structuredClone(prev) : structuredClone(publishedRef.current)
-        const result = recipe(base)
-        const next = result || base
-        writeStorage(KEYS.draft, next)
-        return next
-      })
+      const previousWorking = composeWorking(publishedRef.current, pageDraftsRef.current)
+      const base = structuredClone(previousWorking)
+      const result = recipe(base)
+      const nextWorking = normalizeContent(result || base)
+      const { pageDrafts: nextDrafts, touched } = routeEditToDrafts(
+        { published: publishedRef.current, pageDrafts: pageDraftsRef.current },
+        previousWorking,
+        nextWorking,
+      )
+      if (touched.length) {
+        pageDraftsRef.current = nextDrafts
+        setPageDrafts(nextDrafts)
+        writeStorage(KEYS.pageDrafts, nextDrafts)
+        const now = Date.now()
+        const nextMeta = { ...pageMetaRef.current }
+        touched.forEach((pageId) => {
+          nextMeta[pageId] = { ...(nextMeta[pageId] || {}), lastSaved: now }
+        })
+        pageMetaRef.current = nextMeta
+        setPageMeta(nextMeta)
+      }
       if (activity) recordActivity(activity.type, activity.label, activity.action)
     },
     [recordActivity],
   )
 
-  const saveDraft = useCallback(() => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      writeStorage(KEYS.draft, prev)
-      return prev
+  const saveDraft = useCallback((pageId) => {
+    writeStorage(KEYS.pageDrafts, pageDraftsRef.current)
+    const now = Date.now()
+    const nextMeta = { ...pageMetaRef.current }
+    const ids = pageId ? [pageId] : Object.keys(pageDraftsRef.current)
+    ids.forEach((id) => {
+      nextMeta[id] = { ...(nextMeta[id] || {}), lastSaved: now }
     })
-    setMeta((prev) => ({ ...prev, lastSaved: Date.now() }))
+    pageMetaRef.current = nextMeta
+    setPageMeta(nextMeta)
+    setMeta((prev) => ({ ...prev, lastSaved: now }))
   }, [])
 
-  const publish = useCallback(() => {
-    const source = draft || publishedRef.current
-    const snapshot = structuredClone(source)
-    setPublished(snapshot)
-    setDraft(null)
-    writeStorage(KEYS.content, snapshot)
-    removeStorage(KEYS.draft)
+  // Publishes ONLY the given page. There is deliberately no Publish All.
+  const publish = useCallback((pageId) => {
+    if (!pageId) return null
+    const result = publishPageSlice(
+      {
+        published: publishedRef.current,
+        pageDrafts: pageDraftsRef.current,
+        pageMeta: pageMetaRef.current,
+        history: historyRef.current,
+      },
+      pageId,
+    )
+    if (!result) return null
+    publishedRef.current = result.published
+    pageDraftsRef.current = result.pageDrafts
+    pageMetaRef.current = result.pageMeta
+    historyRef.current = result.history
+    setPublished(result.published)
+    setPageDrafts(result.pageDrafts)
+    setPageMeta(result.pageMeta)
+    setPublishHistory(result.history)
+    writeStorage(KEYS.content, result.published)
+    writeStorage(KEYS.pageDrafts, result.pageDrafts)
+    writeStorage(KEYS.pageMeta, result.pageMeta)
+    writeStorage(KEYS.publishHistory, result.history)
     setMeta((prev) => ({
       ...prev,
       lastSaved: Date.now(),
       lastPublished: Date.now(),
       activity: [
-        { id: uid('act'), type: 'homepage', action: 'published', label: 'Published website content', at: Date.now() },
+        {
+          id: uid('act'),
+          type: pageId,
+          action: 'published',
+          label: `Published ${result.entry.pageName}`,
+          at: Date.now(),
+        },
         ...prev.activity,
       ].slice(0, 30),
     }))
-  }, [draft])
+    return result.entry
+  }, [])
 
-  const discardDraft = useCallback(() => {
-    setDraft(null)
-    removeStorage(KEYS.draft)
+  const discardDraft = useCallback((pageId) => {
+    const next = { ...pageDraftsRef.current }
+    if (pageId) delete next[pageId]
+    else Object.keys(next).forEach((key) => delete next[key])
+    pageDraftsRef.current = next
+    setPageDrafts(next)
+    writeStorage(KEYS.pageDrafts, next)
   }, [])
 
   const resetDemoData = useCallback(() => {
     const seed = createSeedContent()
+    publishedRef.current = seed
+    pageDraftsRef.current = {}
+    pageMetaRef.current = {}
+    historyRef.current = []
     setPublished(seed)
-    setDraft(null)
+    setPageDrafts({})
+    setPageMeta({})
+    setPublishHistory([])
     writeStorage(KEYS.content, seed)
     writeStorage(KEYS.version, SEED_VERSION)
+    writeStorage(KEYS.pageDrafts, {})
+    writeStorage(KEYS.pageMeta, {})
+    writeStorage(KEYS.publishHistory, [])
     removeStorage(KEYS.draft)
     setMeta(createSeedMeta())
   }, [])
@@ -305,6 +450,12 @@ export function AppProvider({ children }) {
     return true
   }, [])
 
+  const addPackageToCart = useCallback((snapshotLine) => {
+    if (!snapshotLine || snapshotLine.kind !== 'package') return false
+    setCart((prev) => [...prev, snapshotLine])
+    return true
+  }, [])
+
   const setCartQty = useCallback((foodId, qty) => {
     const nextQty = Math.max(0, Number(qty) || 0)
     setCart((prev) =>
@@ -318,7 +469,18 @@ export function AppProvider({ children }) {
     setCart((prev) => prev.filter((item) => item.foodId !== foodId))
   }, [])
 
-  const clearCart = useCallback(() => setCart([]), [])
+  const clearCart = useCallback(() => {
+    cartRef.current = []
+    setCart([])
+    setCartNotice(null)
+  }, [])
+
+  const setTableNumber = useCallback((value) => {
+    const next = String(value ?? '').slice(0, 12)
+    tableNumberRef.current = next
+    setTableNumberState(next)
+  }, [])
+  const dismissCartNotice = useCallback(() => setCartNotice(null), [])
 
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart])
   const cartTotal = useMemo(
@@ -326,12 +488,35 @@ export function AppProvider({ children }) {
     [cart],
   )
 
-  const confirmOrder = useCallback(() => {
+  // Revalidate against published content first: unavailable lines are
+  // removed and price changes are applied to the cart, then confirmation
+  // stops (returns null) with a cartNotice so the guest reviews the updated
+  // cart/total and confirms again — never a silent price/availability swap
+  // on the waiter screen. A clean cart confirms as before.
+  const confirmOrder = useCallback((options) => {
     if (confirmLock.current) return null
     if (!cartRef.current.length) return null
+    const result = revalidateCart(cartRef.current, publishedRef.current, {
+      packageUnitPrice: unitPriceFor,
+      packageAvailable: (pkg) => promotionStatus(pkg).available,
+    })
+    if (result.changed) {
+      cartRef.current = result.items
+      setCart(result.items)
+      writeStorage(KEYS.cart, result.items)
+      setCartNotice({
+        removed: result.removed,
+        priceChanges: result.priceChanges,
+        at: Date.now(),
+      })
+      return null
+    }
     confirmLock.current = true
-    const items = cartRef.current.map((item) => ({
+    const items = result.items.map((item) => ({
       foodId: item.foodId,
+      kind: item.kind || 'food',
+      packageId: item.packageId || null,
+      packageSnapshot: item.packageSnapshot || null,
       nameEn: item.nameEn,
       nameAr: item.nameAr,
       image: item.image,
@@ -341,15 +526,24 @@ export function AppProvider({ children }) {
       subtotal: (Number(item.price) || 0) * item.qty,
     }))
     const total = items.reduce((sum, item) => sum + item.subtotal, 0)
+    const table =
+      options && typeof options === 'object' && 'tableNumber' in options
+        ? sanitizeTableNumber(options.tableNumber)
+        : sanitizeTableNumber(tableNumberRef.current)
     const order = {
       id: uid('ord'),
       createdAt: new Date().toISOString(),
+      tableNumber: table || null,
       items,
       total,
     }
     setOrders((prev) => [order, ...prev])
+    cartRef.current = []
     setCart([])
     writeStorage(KEYS.cart, [])
+    setCartNotice(null)
+    tableNumberRef.current = ''
+    setTableNumberState('')
     window.setTimeout(() => {
       confirmLock.current = false
     }, 900)
@@ -401,10 +595,26 @@ export function AppProvider({ children }) {
   const openCart = useCallback(() => setCartOpen(true), [])
   const closeCart = useCallback(() => setCartOpen(false), [])
 
-  const working = draft || published
-  const previewDraft =
-    Boolean(session) && new URLSearchParams(location.search).get('preview') === 'draft'
-  const publicContent = previewDraft && draft ? draft : published
+  const working = useMemo(() => composeWorking(published, pageDrafts), [published, pageDrafts])
+  const draft = Object.keys(pageDrafts).length ? working : null
+  const previewParam = new URLSearchParams(location.search).get('preview')
+  const previewDraft = Boolean(session) && Boolean(previewParam)
+  const publicContent = useMemo(() => {
+    if (!previewDraft) return published
+    if (previewParam === 'draft') return working
+    // ?preview=<pageId> previews only that page's draft over published.
+    return pageDrafts[previewParam]
+      ? composeWorking(published, { [previewParam]: pageDrafts[previewParam] })
+      : published
+  }, [previewDraft, previewParam, published, working, pageDrafts])
+  const pageStatuses = useMemo(
+    () => ADMIN_PAGES.map((page) => pageStatus(published, pageDrafts, pageMeta, page.id)),
+    [published, pageDrafts, pageMeta],
+  )
+  const hasPageDraft = useCallback(
+    (pageId) => pageHasPending(published, pageDrafts, pageId),
+    [published, pageDrafts],
+  )
 
   const isSectionActive = useCallback(
     (type, content = publicContent) =>
@@ -412,46 +622,136 @@ export function AppProvider({ children }) {
     [publicContent],
   )
 
-  const value = {
-    storageOk,
-    published,
-    draft,
-    working,
-    publicContent,
-    previewDraft,
-    hasDraft: Boolean(draft),
-    resolvedTheme,
-    theme,
-    setTheme,
-    updateDraft,
-    saveDraft,
-    publish,
-    discardDraft,
-    resetDemoData,
-    recordActivity,
-    meta,
-    cart,
-    cartCount,
-    cartTotal,
-    addToCart,
-    setCartQty,
-    removeFromCart,
-    clearCart,
-    confirmOrder,
-    cartOpen,
-    openCart,
-    closeCart,
-    orders,
-    session,
-    profile,
-    login,
-    logout,
-    updateProfile,
-    isSectionActive,
-    defaultLogo: DEFAULT_LOGO,
-  }
+  const value = useMemo(
+    () => ({
+      storageOk: storageProbeOk && !storageWarning,
+      storageWarning,
+      dismissStorageWarning,
+      published,
+      draft,
+      pageDrafts,
+      pageMeta,
+      publishHistory,
+      pageStatuses,
+      hasPageDraft,
+      working,
+      publicContent,
+      previewDraft,
+      previewPage: previewParam && previewParam !== 'draft' ? previewParam : null,
+      hasDraft: pageStatuses.some((status) => status.pending),
+      resolvedTheme,
+      theme,
+      setTheme,
+      updateDraft,
+      saveDraft,
+      publish,
+      discardDraft,
+      resetDemoData,
+      recordActivity,
+      meta,
+      cart,
+      cartCount,
+      cartTotal,
+      cartNotice,
+      dismissCartNotice,
+      tableNumber,
+      setTableNumber,
+      addToCart,
+      addPackageToCart,
+      setCartQty,
+      removeFromCart,
+      clearCart,
+      confirmOrder,
+      cartOpen,
+      openCart,
+      closeCart,
+      orders,
+      session,
+      profile,
+      login,
+      logout,
+      updateProfile,
+      isSectionActive,
+      defaultLogo: DEFAULT_LOGO,
+    }),
+    [
+      storageProbeOk,
+      storageWarning,
+      dismissStorageWarning,
+      published,
+      draft,
+      pageDrafts,
+      pageMeta,
+      publishHistory,
+      pageStatuses,
+      hasPageDraft,
+      working,
+      publicContent,
+      previewDraft,
+      previewParam,
+      resolvedTheme,
+      theme,
+      setTheme,
+      updateDraft,
+      saveDraft,
+      publish,
+      discardDraft,
+      resetDemoData,
+      recordActivity,
+      meta,
+      cart,
+      cartCount,
+      cartTotal,
+      cartNotice,
+      dismissCartNotice,
+      tableNumber,
+      setTableNumber,
+      addToCart,
+      addPackageToCart,
+      setCartQty,
+      removeFromCart,
+      clearCart,
+      confirmOrder,
+      cartOpen,
+      openCart,
+      closeCart,
+      orders,
+      session,
+      profile,
+      login,
+      logout,
+      updateProfile,
+      isSectionActive,
+    ],
+  )
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+  return (
+    <StoreContext.Provider value={value}>
+      {children}
+      {storageWarning ? (
+        <div
+          role="alert"
+          className="fixed inset-x-4 bottom-4 z-[1300] mx-auto flex max-w-md items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 shadow-lift dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <div className="min-w-0 flex-1 text-xs leading-5">
+            <p className="font-semibold">Could not save on this device</p>
+            <p>
+              {storageWarning.message} Your latest changes may be lost when you leave this page.
+            </p>
+            <p className="arabic text-right">تعذّر الحفظ على هذا الجهاز. قد تُفقد أحدث التغييرات.</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss storage warning"
+            onClick={dismissStorageWarning}
+            className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold transition hover:bg-amber-100 dark:hover:bg-amber-900 focus-ring"
+          >
+            OK
+          </button>
+        </div>
+      ) : null}
+    </StoreContext.Provider>
+  )
 }
 
 export function useStore() {

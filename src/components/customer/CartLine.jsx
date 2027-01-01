@@ -2,6 +2,7 @@ import { Minus, Plus, Trash2 } from 'lucide-react'
 import { formatSAR } from '../../lib/utils'
 import { useStore } from '../../store/AppStore'
 import { FoodImage } from '../ui/food-image'
+import { PackageSnapshotDetails } from '../../pages/customer/OrderBits'
 
 export function QuantityControl({ item, size = 'default' }) {
   const { setCartQty } = useStore()
@@ -70,7 +71,8 @@ export function CartLine({ item }) {
             <p className="arabic truncate text-right text-sm text-muted" dir="rtl">
               {item.nameAr}
             </p>
-            <p className="mt-1 text-xs text-muted">{formatSAR(item.price)} each</p>
+            <p className="price mt-1 text-xs font-medium text-muted">{formatSAR(item.price)} each</p>
+          <PackageSnapshotDetails item={item} />
           </div>
           <button
             type="button"
@@ -83,7 +85,7 @@ export function CartLine({ item }) {
         </div>
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
           <QuantityControl item={item} />
-          <p className="text-sm font-semibold tabular-nums text-foreground">{formatSAR(subtotal)}</p>
+          <p className="price text-base font-bold text-foreground">{formatSAR(subtotal)}</p>
         </div>
       </div>
     </div>

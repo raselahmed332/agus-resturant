@@ -14,14 +14,11 @@ import {
   PanelBottom,
   Settings,
   Store,
-  UploadCloud,
   UtensilsCrossed,
 } from 'lucide-react'
 import { BrandLogo } from '../brand/BrandLogo'
 import { ThemeToggle } from '../ui/theme-toggle'
-import { Button } from '../ui/button'
 import { Sheet } from '../ui/sheet'
-import { useToast } from '../ui/toast'
 import { useStore } from '../../store/AppStore'
 import { cn, timeAgo } from '../../lib/utils'
 
@@ -36,6 +33,7 @@ const navGroups = [
       { label: 'Homepage', href: '/admin/homepage', icon: LayoutTemplate },
       { label: 'Hero Slider', href: '/admin/hero', icon: GalleryHorizontal },
       { label: 'Digital Menu', href: '/admin/menu', icon: UtensilsCrossed },
+      { label: 'Packages & Promotions', href: '/admin/packages', icon: UtensilsCrossed },
       { label: 'Branches', href: '/admin/branches', icon: MapPin },
       { label: 'About AGUS', href: '/admin/about', icon: BookOpen },
       { label: 'Footer', href: '/admin/footer', icon: PanelBottom },
@@ -54,6 +52,7 @@ const titles = [
   ['/admin/homepage', 'Homepage Management'],
   ['/admin/hero', 'Hero Slider'],
   ['/admin/menu', 'Digital Menu'],
+  ['/admin/packages', 'Packages & Promotions'],
   ['/admin/branches', 'Branch Management'],
   ['/admin/about', 'About AGUS'],
   ['/admin/footer', 'Footer Management'],
@@ -68,17 +67,19 @@ function usePageTitle() {
   return found?.[1] || 'Admin'
 }
 
-function SidebarContent({ onNavigate }) {
+function SidebarContent({ onNavigate, showHeader = true }) {
   const { profile, session, logout } = useStore()
   const navigate = useNavigate()
 
   return (
     <div className="flex h-full flex-col bg-card">
-      <div className="flex h-20 items-center border-b border-border px-6">
-        <Link to="/admin" onClick={onNavigate} className="flex items-center gap-3" aria-label="AGUS Admin home">
-          <BrandLogo className="h-9" />
-        </Link>
-      </div>
+      {showHeader ? (
+        <div className="flex h-20 items-center border-b border-border px-6">
+          <Link to="/admin" onClick={onNavigate} className="flex items-center gap-3" aria-label="AGUS Admin home">
+            <BrandLogo className="h-9" />
+          </Link>
+        </div>
+      ) : null}
 
       <div className="px-4 pt-5">
         <div className="rounded-xl border border-border bg-surface px-3.5 py-3">
@@ -236,8 +237,8 @@ function ProfileMenu() {
 
 export function AdminLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const { hasDraft, publish, meta } = useStore()
-  const { toast } = useToast()
+  const { hasDraft, meta, pageStatuses } = useStore()
+  const pendingCount = pageStatuses.filter((item) => item.pending).length
   const location = useLocation()
   const title = usePageTitle()
 
@@ -258,7 +259,7 @@ export function AdminLayout() {
         label="Admin Menu"
         className="max-w-[300px]"
       >
-        <SidebarContent onNavigate={() => setMobileOpen(false)} />
+        <SidebarContent showHeader={false} onNavigate={() => setMobileOpen(false)} />
       </Sheet>
 
       <div className="lg:pl-[280px]">
@@ -277,7 +278,7 @@ export function AdminLayout() {
                 <h1 className="truncate font-display text-lg font-semibold leading-tight sm:text-xl">{title}</h1>
                 <p className="hidden text-[11px] text-muted sm:block">
                   {hasDraft
-                    ? `Unpublished draft saved ${timeAgo(meta.lastSaved || Date.now())}`
+                    ? `${pendingCount} page draft${pendingCount === 1 ? '' : 's'} unpublished · saved ${timeAgo(meta.lastSaved || Date.now())}`
                     : `Published ${meta.lastPublished ? timeAgo(meta.lastPublished) : 'recently'}`}
                 </p>
               </div>
@@ -293,20 +294,15 @@ export function AdminLayout() {
                 )}
               >
                 <span className={cn('h-1.5 w-1.5 rounded-full', hasDraft ? 'bg-amber-500' : 'bg-emerald-500')} />
-                {hasDraft ? 'Unpublished changes' : 'Published'}
+                {hasDraft ? `${pendingCount} unpublished` : 'Published'}
               </span>
               {hasDraft ? (
-                <Button
-                  size="sm"
-                  className="hidden sm:inline-flex"
-                  onClick={() => {
-                    publish()
-                    toast({ type: 'success', title: 'Changes published', description: 'The live website now reflects your updates.' })
-                  }}
+                <Link
+                  to="/admin"
+                  className="hidden h-9 items-center rounded-xl border border-border bg-surface px-3 text-xs font-medium text-foreground transition hover:border-primary/40 sm:inline-flex"
                 >
-                  <UploadCloud className="h-3.5 w-3.5" />
-                  Publish
-                </Button>
+                  Review drafts
+                </Link>
               ) : null}
               <ThemeToggle />
               <ProfileMenu />

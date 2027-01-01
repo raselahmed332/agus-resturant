@@ -29,8 +29,9 @@ import { usePageMeta } from '../../lib/usePageMeta'
 import { useToast } from '../../components/ui/toast'
 import { Card } from '../../components/ui/card'
 import { Badge } from '../../components/ui/badge'
-import { PublishBar } from '../../components/admin/common'
-import { timeAgo } from '../../lib/utils'
+import { Button } from '../../components/ui/button'
+import { formatDateTime, timeAgo } from '../../lib/utils'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 
 const activityIcons = {
   food: UtensilsCrossed,
@@ -42,8 +43,9 @@ const activityIcons = {
 }
 
 export function AdminDashboardPage() {
-  const { working, meta, session, publish } = useStore()
+  const { working, meta, session, publish, pageStatuses, publishHistory } = useStore()
   const { toast } = useToast()
+  const isMobileChart = useMediaQuery('(max-width: 639px)')
   usePageMeta('Admin Dashboard — AGUS Restaurant')
 
   const stats = useMemo(() => {
@@ -92,6 +94,7 @@ export function AdminDashboardPage() {
     { label: 'Add Hero Slide', description: 'Extend the homepage slider', href: '/admin/hero?new=1', icon: GalleryHorizontal },
     { label: 'Add Branch', description: 'Add a map and contact card', href: '/admin/branches?new=1', icon: MapPin },
     { label: 'Manage Homepage', description: 'Reorder and edit sections', href: '/admin/homepage', icon: LayoutTemplate },
+    { label: 'Packages & Promotions', description: 'Package builder, schedules and highlights', href: '/admin/packages', icon: UtensilsCrossed },
   ]
 
   return (
@@ -116,22 +119,100 @@ export function AdminDashboardPage() {
             View website
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
-          <button
-            type="button"
-            onClick={() => {
-              publish()
-              toast({ type: 'success', title: 'Published', description: 'The website is up to date.' })
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary-hover"
-          >
-            Publish now
-          </button>
         </div>
       </div>
 
-      <PublishBar label="website" />
+      <Card className="mb-6 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-lg font-semibold">Draft &amp; Publish Overview</h3>
+            <p className="text-xs text-muted">
+              Each page publishes independently. Publishing one page never publishes another page&apos;s draft.
+            </p>
+          </div>
+          <Badge variant="default">{pageStatuses.filter((item) => item.pending).length} pending</Badge>
+        </div>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-xs">
+            <thead>
+              <tr className="border-b border-border text-[10px] uppercase tracking-wider text-muted">
+                <th className="py-2 pr-3 font-semibold">Page</th>
+                <th className="py-2 pr-3 font-semibold">Draft status</th>
+                <th className="py-2 pr-3 font-semibold">Published status</th>
+                <th className="py-2 pr-3 font-semibold">Pending changes</th>
+                <th className="py-2 pr-3 font-semibold">Last saved</th>
+                <th className="py-2 pr-3 font-semibold">Last published</th>
+                <th className="py-2 font-semibold">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageStatuses.map((status) => (
+                <tr key={status.pageId} className="border-b border-border/60 last:border-0">
+                  <td className="py-2.5 pr-3">
+                    <Link to={status.href} className="font-semibold text-foreground hover:text-primary">
+                      {status.name}
+                    </Link>
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <span className={status.pending ? 'font-semibold text-amber-600 dark:text-amber-400' : 'text-muted'}>
+                      {status.draftStatus}
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-3 text-muted">{status.publishedStatus}</td>
+                  <td className="max-w-[220px] py-2.5 pr-3 text-muted">
+                    {status.changes.length ? status.changes.join('; ') : '—'}
+                  </td>
+                  <td className="py-2.5 pr-3 text-muted">{status.lastSaved ? timeAgo(status.lastSaved) : '—'}</td>
+                  <td className="py-2.5 pr-3 text-muted">{status.lastPublished ? timeAgo(status.lastPublished) : '—'}</td>
+                  <td className="py-2.5">
+                    <Button
+                      size="sm"
+                      disabled={!status.pending}
+                      onClick={() => {
+                        const entry = publish(status.pageId)
+                        if (entry) {
+                          toast({
+                            type: 'success',
+                            title: `${entry.pageName} published`,
+                            description: 'Only this page was published.',
+                          })
+                        }
+                      }}
+                    >
+                      Publish
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <Card className="mb-6 p-5">
+        <h3 className="font-display text-lg font-semibold">Publishing History</h3>
+        <p className="text-xs text-muted">Page, time, changes and published version for every publish.</p>
+        {publishHistory.length ? (
+          <ul className="mt-4 space-y-2.5">
+            {publishHistory.slice(0, 10).map((entry) => (
+              <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-surface px-3.5 py-2.5 text-xs">
+                <span>
+                  <span className="font-semibold text-foreground">{entry.pageName}</span>
+                  <span className="text-muted"> · v{entry.previousVersion} → v{entry.version}</span>
+                  {entry.changes?.length ? <span className="block text-muted">{entry.changes.join('; ')}</span> : null}
+                </span>
+                <span className="text-muted">{formatDateTime(entry.at).full}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 rounded-lg bg-surface px-3 py-6 text-center text-xs text-muted">
+            Nothing published yet in this browser.
+          </p>
+        )}
+      </Card>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-6">
         {cards.map((card) => (
           <Link
             key={card.label}
@@ -159,26 +240,60 @@ export function AdminDashboardPage() {
             </div>
             <Badge variant="default">Demo data</Badge>
           </div>
-          <div className="mt-5 h-[260px] w-full">
+          <div
+            className="mt-5 w-full"
+            style={{ height: isMobileChart ? Math.max(260, categoryData.length * 38) : 260 }}
+          >
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categoryData} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 10, fill: 'var(--muted)' }}
-                  axisLine={false}
-                  tickLine={false}
-                  interval={0}
-                  angle={-20}
-                  textAnchor="end"
-                  height={55}
+              <BarChart
+                data={categoryData}
+                layout={isMobileChart ? 'vertical' : 'horizontal'}
+                margin={isMobileChart ? { top: 4, right: 16, left: 4, bottom: 4 } : { top: 10, right: 8, left: -20, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="var(--border)"
+                  vertical={isMobileChart}
+                  horizontal={!isMobileChart}
                 />
-                <YAxis
-                  allowDecimals={false}
-                  tick={{ fontSize: 10, fill: 'var(--muted)' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
+                {isMobileChart ? (
+                  <>
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fontSize: 10, fill: 'var(--muted)' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={104}
+                      tick={{ fontSize: 10, fill: 'var(--muted)' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: 'var(--muted)' }}
+                      axisLine={false}
+                      tickLine={false}
+                      interval={0}
+                      angle={-20}
+                      textAnchor="end"
+                      height={55}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 10, fill: 'var(--muted)' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                  </>
+                )}
                 <Tooltip
                   cursor={{ fill: 'var(--primary-soft)' }}
                   contentStyle={{
@@ -189,7 +304,7 @@ export function AdminDashboardPage() {
                     color: 'var(--text)',
                   }}
                 />
-                <Bar dataKey="dishes" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={38} />
+                <Bar dataKey="dishes" fill="var(--primary)" radius={isMobileChart ? [0, 6, 6, 0] : [6, 6, 0, 0]} maxBarSize={isMobileChart ? 22 : 38} />
               </BarChart>
             </ResponsiveContainer>
           </div>

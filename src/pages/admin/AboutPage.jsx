@@ -23,7 +23,7 @@ export function AboutPage() {
           </Badge>
         }
       />
-      <PublishBar label="about section" previewHref="/?preview=draft#about" />
+      <PublishBar pageId="about" label="about section" previewHref="/?preview=about#about" />
       <AboutEditor content={working} section={working.homepageSections.find((item) => item.type === 'about')} />
     </div>
   )

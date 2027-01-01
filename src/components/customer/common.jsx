@@ -2,22 +2,48 @@ import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
-export function AppLink({ href = '#', className, children, onClick, ...props }) {
-  const isInternal = typeof href === 'string' && href.startsWith('/')
-  if (isInternal) {
+const ALLOWED_PROTOCOLS = ['https:', 'http:', 'mailto:', 'tel:']
+
+export function AppLink({ href = '#', className, children, onClick, target, rel, ...props }) {
+  const raw = typeof href === 'string' ? href.trim() : ''
+  // Internal paths (but not protocol-relative //host) go through the router.
+  if (raw.startsWith('/') && !raw.startsWith('//')) {
     return (
-      <Link to={href} className={className} onClick={onClick} {...props}>
+      <Link to={raw} className={className} onClick={onClick} {...props}>
         {children}
       </Link>
     )
   }
+  if (raw.startsWith('#')) {
+    return (
+      <a href={raw} className={className} onClick={onClick} {...props}>
+        {children}
+      </a>
+    )
+  }
+  let protocol = null
+  try {
+    protocol = new URL(raw).protocol
+  } catch {
+    // malformed URL: protocol stays null and renders inert below
+  }
+  if (!ALLOWED_PROTOCOLS.includes(protocol)) {
+    // javascript:, data:, vbscript:, protocol-relative and malformed URLs are
+    // rendered inert instead of becoming clickable links.
+    return (
+      <span className={className} aria-disabled="true" {...props}>
+        {children}
+      </span>
+    )
+  }
+  const isWeb = protocol === 'https:' || protocol === 'http:'
   return (
     <a
-      href={href}
+      href={raw}
       className={className}
       onClick={onClick}
-      target={href.startsWith('http') ? '_blank' : undefined}
-      rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+      target={isWeb ? '_blank' : target}
+      rel={isWeb ? 'noopener noreferrer' : rel}
       {...props}
     >
       {children}
@@ -48,19 +74,43 @@ export function SectionHeading({
         {titleEn}
       </h2>
       {titleAr ? (
-        <p className="arabic mt-2 text-xl font-semibold text-foreground/80 sm:text-2xl">{titleAr}</p>
+        <p
+          className={cn(
+            'arabic mt-2 text-xl font-semibold text-foreground/80 sm:text-2xl',
+            align === 'center' ? 'text-center' : 'text-right',
+          )}
+          dir="rtl"
+        >
+          {titleAr}
+        </p>
       ) : null}
       {descriptionEn ? (
-        <p className="mx-auto mt-4 max-w-xl text-pretty text-sm leading-7 text-muted sm:text-[15px]">
+        <p className={cn('mt-4 max-w-xl text-pretty text-sm leading-7 text-muted sm:text-[15px]', align === 'center' && 'mx-auto')}>
           {descriptionEn}
         </p>
       ) : null}
       {descriptionAr ? (
-        <p className="arabic mx-auto mt-2 max-w-xl text-right text-sm leading-7 text-muted/90 sm:text-[15px]">
+        <p
+          className={cn(
+            'arabic mx-auto mt-2 max-w-xl text-sm leading-7 text-muted/90 sm:text-[15px]',
+            align === 'center' ? 'text-center' : 'text-right',
+          )}
+          dir="rtl"
+        >
           {descriptionAr}
         </p>
       ) : null}
-      {kickerAr ? <p className="arabic mt-3 text-xs font-medium text-primary">{kickerAr}</p> : null}
+      {kickerAr ? (
+        <p
+          className={cn(
+            'arabic mt-3 text-xs font-medium text-primary',
+            align === 'center' ? 'text-center' : 'text-right',
+          )}
+          dir="rtl"
+        >
+          {kickerAr}
+        </p>
+      ) : null}
     </div>
   )
 }

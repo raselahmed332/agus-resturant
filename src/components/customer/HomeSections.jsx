@@ -119,7 +119,7 @@ export function BranchesSection({ content }) {
           descriptionEn={data.descriptionEn}
           descriptionAr={data.descriptionAr}
         />
-        <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:md:col-span-2 [&>*:last-child:nth-child(odd)]:lg:col-span-1">
           {branches.map((branch) => (
             <BranchCard key={branch.id} branch={branch} />
           ))}

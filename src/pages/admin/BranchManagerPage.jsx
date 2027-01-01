@@ -23,6 +23,7 @@ import { useToast } from '../../components/ui/toast'
 import { useConfirm } from '../../components/ui/confirm'
 import { moveInArray } from '../../components/admin/editors/editorUtils'
 import { uid } from '../../lib/utils'
+import { safeHttpsUrl } from '../../lib/storage'
 
 const emptyBranch = {
   id: '',
@@ -165,7 +166,7 @@ export function BranchManagerPage() {
           </Button>
         }
       />
-      <PublishBar label="branches" previewHref="/?preview=draft#branches" />
+      <PublishBar pageId="branches" label="branches" previewHref="/?preview=branches#branches" />
 
       <AdminNote tone="warning">
         Demo branch data. Map locations are sample coordinates and are not verified restaurant addresses. Replace
@@ -241,7 +242,12 @@ export function BranchManagerPage() {
                   Edit
                 </button>
                 <a
-                  href={branch.directionsUrl || '#'}
+                  href={
+                    safeHttpsUrl(
+                      branch.directionsUrl,
+                      `https://www.google.com/maps/dir/?api=1&destination=${branch.lat},${branch.lng}`,
+                    )
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Open directions for ${branch.nameEn}`}
@@ -313,6 +319,9 @@ function BranchDialog({ open, onOpenChange, branch, onSave }) {
     if (!form.phone.trim()) nextErrors.phone = 'Contact number is required.'
     if (form.lat === '' || Number.isNaN(Number(form.lat))) nextErrors.lat = 'Enter a valid latitude.'
     if (form.lng === '' || Number.isNaN(Number(form.lng))) nextErrors.lng = 'Enter a valid longitude.'
+    if (form.directionsUrl?.trim() && !safeHttpsUrl(form.directionsUrl)) {
+      nextErrors.directionsUrl = 'Directions URL must start with https:// (or leave it empty).'
+    }
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     onSave({ ...form, nameEn: form.nameEn.trim(), phone: form.phone.trim() })
@@ -391,7 +400,11 @@ function BranchDialog({ open, onOpenChange, branch, onSave }) {
         >
           <Input value={form.mapEmbed} onChange={(event) => set({ mapEmbed: event.target.value })} dir="ltr" />
         </Field>
-        <Field label="Get Directions URL">
+        <Field
+          label="Get Directions URL"
+          error={errors.directionsUrl}
+          hint="Must start with https://. Leave empty to generate directions from the coordinates."
+        >
           <Input
             value={form.directionsUrl}
             onChange={(event) => set({ directionsUrl: event.target.value })}

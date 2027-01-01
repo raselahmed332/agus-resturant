@@ -119,7 +119,7 @@ export function SettingsPage() {
         title="Website Settings"
         description="Brand asset, default appearance, contact details, social profiles and search engine metadata."
       />
-      <PublishBar label="settings" />
+      <PublishBar pageId="settings" label="settings" previewHref="/?preview=settings" />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
@@ -379,8 +379,8 @@ export function SettingsPage() {
                 same records.
               </p>
               <p>
-                Publish copies the working draft to the live website. The customer site never reads unpublished
-                draft content.
+                Every admin page has its own draft and publishes independently. Publishing one page never
+                publishes another page's draft, and the customer site never reads unpublished content.
               </p>
             </CardContent>
           </Card>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flame, Plus, ZoomIn } from 'lucide-react'
+import { Flame, Minus, Plus, ZoomIn } from 'lucide-react'
 import { useStore } from '../../store/AppStore'
 import { useToast } from '../ui/toast'
 import { Badge } from '../ui/badge'
@@ -9,7 +9,8 @@ import { PlateCutleryIcon } from '../ui/plate-cutlery-icon'
 import { cn, formatSAR } from '../../lib/utils'
 
 export function FoodCard({ food, className, showCategory = false, categoryName }) {
-  const { addToCart } = useStore()
+  const { addToCart, cart, setCartQty } = useStore()
+  const cartQty = cart.find((item) => item.foodId === food.id && item.kind !== 'package')?.qty || 0
   const { toast } = useToast()
   const [justAdded, setJustAdded] = useState(false)
   const [zoomOpen, setZoomOpen] = useState(false)
@@ -60,7 +61,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent opacity-60" />
         {food.image ? (
-          <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur">
+          <span className="pointer-events-none absolute bottom-3 right-3 hidden items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white opacity-0 backdrop-blur transition-opacity duration-300 lg:inline-flex lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
             <ZoomIn className="h-3 w-3" />
             Zoom
           </span>
@@ -112,8 +113,20 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
           </div>
         ) : null}
 
-        <div className="mt-4 flex items-end justify-between gap-3 border-t border-border/70 pt-4">
-          <span className="font-display text-xl font-semibold text-primary">{formatSAR(food.price)}</span>
+        <div aria-hidden="true" className="min-h-4 flex-1" />
+        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
+          <span className="price text-[22px] font-bold leading-none text-primary">{formatSAR(food.price)}</span>
+          {food.available && cartQty > 0 ? (
+            <div className="inline-flex h-10 items-center rounded-xl bg-primary text-white" aria-label={`${food.nameEn} quantity in order`}>
+              <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty - 1)} className="flex h-10 w-9 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
+              <button type="button" aria-label={`Increase ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-10 w-9 items-center justify-center rounded-r-xl transition hover:bg-primary-hover focus-ring">
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
           <button
             type="button"
             disabled={!food.available}
@@ -138,6 +151,7 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
               'Unavailable'
             )}
           </button>
+          )}
         </div>
       </div>
       <ImageZoomDialog open={zoomOpen} src={food.image} alt={food.nameEn} onClose={() => setZoomOpen(false)} />
@@ -163,7 +177,8 @@ export function FoodCardSkeleton() {
 }
 
 export function AddToOrderButton({ food, className }) {
-  const { addToCart } = useStore()
+  const { addToCart, cart, setCartQty } = useStore()
+  const cartQty = cart.find((item) => item.foodId === food.id && item.kind !== 'package')?.qty || 0
   const { toast } = useToast()
   if (!food.available) {
     return (
@@ -175,6 +190,19 @@ export function AddToOrderButton({ food, className }) {
         <PlateCutleryIcon className="mr-1.5 h-3.5 w-3.5" />
         Unavailable
       </button>
+    )
+  }
+  if (cartQty > 0) {
+    return (
+      <div className={cn('inline-flex h-10 items-center rounded-xl bg-primary text-white', className)} aria-label={`${food.nameEn} quantity in order`}>
+        <button type="button" aria-label={`Decrease ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty - 1)} className="flex h-10 w-9 items-center justify-center rounded-l-xl transition hover:bg-primary-hover focus-ring">
+          <Minus className="h-4 w-4" />
+        </button>
+        <span className="min-w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{cartQty}</span>
+        <button type="button" aria-label={`Increase ${food.nameEn} quantity`} onClick={() => setCartQty(food.id, cartQty + 1)} className="flex h-10 w-9 items-center justify-center rounded-r-xl transition hover:bg-primary-hover focus-ring">
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
     )
   }
   return (

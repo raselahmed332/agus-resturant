@@ -12,6 +12,7 @@ import {
 import { EmptyState } from '../../components/ui/empty-state'
 import { LayoutTemplate } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { PromotionHighlights } from '../../components/customer/PromotionHighlights'
 
 const renderers = {
   hero: HeroSection,
@@ -31,13 +32,30 @@ export function HomePage() {
     .filter((section) => section.type !== 'header' && section.type !== 'footer')
     .sort((a, b) => a.order - b.order)
 
+  const foodsById = Object.fromEntries((content.foods || []).map((food) => [food.id, food]))
+  const hasActiveHero = sections.some((section) => section.active && section.type === 'hero')
+
   return (
     <div>
+      {!hasActiveHero ? (
+        <div className="site-container py-12">
+          <PromotionHighlights packages={content.packages} foodsById={foodsById} place="home" />
+        </div>
+      ) : null}
       {sections.map((section) => {
         if (!section.active) return null
         const Renderer = renderers[section.type]
         if (!Renderer) return null
-        return <Renderer key={section.id} section={section} content={content} />
+        return (
+          <div key={section.id}>
+            <Renderer section={section} content={content} />
+            {section.type === 'hero' ? (
+              <div className="site-container py-12 md:py-16">
+                <PromotionHighlights packages={content.packages} foodsById={foodsById} place="home" />
+              </div>
+            ) : null}
+          </div>
+        )
       })}
 
       {sections.filter((section) => section.active).length === 0 ? (

@@ -27,26 +27,35 @@ export function AdminPageHeader({ eyebrow, title, description, actions, backTo }
   )
 }
 
-export function PublishBar({ label = 'Changes', previewHref = '/?preview=draft', className }) {
-  const { hasDraft, saveDraft, publish, meta, draft } = useStore()
+export function PublishBar({ pageId, label = 'Changes', previewHref, className }) {
+  const { pageStatuses, saveDraft, publish, discardDraft } = useStore()
   const { toast } = useToast()
+  const status = pageStatuses.find((item) => item.pageId === pageId)
+  const pending = Boolean(status?.pending)
+  const href = previewHref || `/?preview=${pageId || 'draft'}`
 
   const handleSave = () => {
-    saveDraft()
+    saveDraft(pageId)
     toast({
       type: 'success',
       title: 'Draft saved',
-      description: 'Your draft is saved locally. Publish it when you are ready.',
+      description: `The ${status?.name || label} draft is saved locally. It does not change the public website.`,
     })
   }
 
   const handlePublish = () => {
-    publish()
+    const entry = publish(pageId)
+    if (!entry) return
     toast({
       type: 'success',
-      title: 'Published successfully',
-      description: 'The customer website now shows your latest changes.',
+      title: `${entry.pageName} published`,
+      description: 'Only this page was published. Other page drafts are untouched.',
     })
+  }
+
+  const handleDiscard = () => {
+    discardDraft(pageId)
+    toast({ type: 'success', title: 'Draft discarded', description: `The ${status?.name || label} draft was removed.` })
   }
 
   return (
@@ -59,26 +68,25 @@ export function PublishBar({ label = 'Changes', previewHref = '/?preview=draft',
       <div className="flex items-start gap-3">
         <span
           className={
-            hasDraft
+            pending
               ? 'mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500'
               : 'mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500'
           }
         />
         <div>
           <p className="text-sm font-semibold text-foreground">
-            {hasDraft ? 'Unpublished draft changes' : 'All published changes are live'}
+            {pending ? `Unpublished ${status?.name || label} draft` : `${status?.name || label} is published`}
           </p>
           <p className="mt-0.5 text-xs text-muted">
-            {hasDraft
-              ? `Draft saved ${meta.lastSaved ? timeAgo(meta.lastSaved) : 'just now'} · Published ${meta.lastPublished ? timeAgo(meta.lastPublished) : 'not yet'}`
-              : `Last published ${meta.lastPublished ? timeAgo(meta.lastPublished) : 'recently'}`}
-            {draft ? '' : ' · Start editing to create a draft'}
+            {pending
+              ? `Draft saved ${status.lastSaved ? timeAgo(status.lastSaved) : 'just now'} · Published ${status.lastPublished ? timeAgo(status.lastPublished) : 'seed version'}${status.changes.length ? ` · ${status.changes.join('; ')}` : ''}`
+              : `Last published ${status?.lastPublished ? timeAgo(status.lastPublished) : 'seed version'} · Start editing to create a draft for this page`}
           </p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Link
-          to={previewHref}
+          to={href}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:text-primary"
@@ -86,11 +94,16 @@ export function PublishBar({ label = 'Changes', previewHref = '/?preview=draft',
           <Eye className="h-3.5 w-3.5" />
           Preview draft
         </Link>
-        <Button size="sm" variant="secondary" onClick={handleSave} disabled={!hasDraft}>
+        <Button size="sm" variant="secondary" onClick={handleSave} disabled={!pending}>
           <Save className="h-3.5 w-3.5" />
           Save draft
         </Button>
-        <Button size="sm" onClick={handlePublish} disabled={!hasDraft}>
+        {pending ? (
+          <Button size="sm" variant="secondary" onClick={handleDiscard}>
+            Discard
+          </Button>
+        ) : null}
+        <Button size="sm" onClick={handlePublish} disabled={!pending}>
           <UploadCloud className="h-3.5 w-3.5" />
           Publish {label}
         </Button>

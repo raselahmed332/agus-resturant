@@ -7,7 +7,7 @@ const variants = {
   warning: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400',
   danger: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400',
   outline: 'border-border bg-transparent text-muted',
-  dark: 'border-white/10 bg-white/10 text-white',
+  dark: 'border-black/20 bg-black/70 text-white dark:border-white/15 dark:bg-black/60',
 }
 
 export function Badge({ className, variant = 'default', children, ...props }) {

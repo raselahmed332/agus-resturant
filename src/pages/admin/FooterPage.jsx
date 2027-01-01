@@ -23,7 +23,7 @@ export function FooterPage() {
           </Badge>
         }
       />
-      <PublishBar label="footer" previewHref="/?preview=draft#contact" />
+      <PublishBar pageId="footer" label="footer" previewHref="/?preview=footer#contact" />
       <FooterEditor content={working} section={working.homepageSections.find((item) => item.type === 'footer')} />
     </div>
   )

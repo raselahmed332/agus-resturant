@@ -59,7 +59,7 @@ export function ToastProvider({ children }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-4 bottom-4 z-[1200] flex flex-col gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[380px]"
+        className="pointer-events-none fixed inset-x-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-[1200] flex flex-col gap-2 sm:inset-x-auto sm:right-6 sm:w-[380px] lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] lg:right-24"
       >
         {toasts.map((item) => {
           const style = styles[item.type] || styles.info
@@ -82,7 +82,7 @@ export function ToastProvider({ children }) {
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(item.id)}
-                className="rounded-md p-0.5 opacity-60 transition hover:opacity-100 focus-ring"
+                className="-m-2 rounded-md p-2 opacity-60 transition hover:opacity-100 focus-ring"
               >
                 <X className="h-4 w-4" />
               </button>

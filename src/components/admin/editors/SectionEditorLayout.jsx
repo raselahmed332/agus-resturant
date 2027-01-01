@@ -40,7 +40,7 @@ export function SectionEditorLayout({ section, typeLabel, title, description, ch
               {typeLabel}
             </Badge>
             <Link
-              to={sectionPreviewAnchors[section.type] || '/?preview=draft'}
+              to={sectionPreviewAnchors[section.type] || '/?preview=homepage'}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold transition hover:border-primary/40 hover:text-primary"
@@ -55,7 +55,7 @@ export function SectionEditorLayout({ section, typeLabel, title, description, ch
           </div>
         }
       />
-      <PublishBar previewHref={sectionPreviewAnchors[section.type] || '/?preview=draft'} />
+      <PublishBar pageId="homepage" label="homepage" previewHref={sectionPreviewAnchors[section.type] || '/?preview=homepage'} />
       {children}
     </div>
   )

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { PackageSnapshotDetails } from './OrderBits'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Clock3, History, ShieldCheck } from 'lucide-react'
 import { useStore } from '../../store/AppStore'
@@ -7,7 +8,7 @@ import { BrandLogo } from '../../components/brand/BrandLogo'
 import { EmptyState } from '../../components/ui/empty-state'
 import { FoodImage } from '../../components/ui/food-image'
 import { formatDateTime, formatSAR } from '../../lib/utils'
-import { BranchBadge } from './OrderBits'
+import { BranchBadge, OrderTableNumber } from './OrderBits'
 
 export function OrderPresentationPage() {
   const { id } = useParams()
@@ -69,6 +70,7 @@ export function OrderPresentationPage() {
             </span>
             <BranchBadge />
           </div>
+          <OrderTableNumber order={order} />
         </header>
 
         <div className="flex-1 px-5 py-2 sm:px-8">
@@ -93,8 +95,9 @@ export function OrderPresentationPage() {
                   </div>
                   <div className="mt-3 flex items-end justify-between gap-3">
                     <p className="text-xs text-muted">{formatSAR(item.price)} each</p>
-                    <p className="font-display text-lg font-semibold text-foreground">{formatSAR(item.subtotal)}</p>
+                    <p className="price text-lg font-bold text-foreground">{formatSAR(item.subtotal)}</p>
                   </div>
+                  <PackageSnapshotDetails item={item} />
                 </div>
               </li>
             ))}
@@ -108,7 +111,7 @@ export function OrderPresentationPage() {
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="font-display text-2xl font-semibold">Total</span>
-            <span className="font-display text-3xl font-semibold text-primary">{formatSAR(order.total)}</span>
+            <span className="price text-3xl font-semibold text-primary">{formatSAR(order.total)}</span>
           </div>
           <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
             <Check className="h-4 w-4 shrink-0" />
