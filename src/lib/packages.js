@@ -6,6 +6,7 @@ export const RESTAURANT_TIMEZONE = 'Asia/Riyadh'
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 const money = (value) => Math.round((Number(value) || 0) * 100) / 100
+const nonNegativeMoney = (value) => Math.max(0, money(value))
 
 // Consistent active semantics: only an explicit `false` hides a record;
 // legacy data missing the flag is active (same rule as the menu/cart).
@@ -62,7 +63,18 @@ export function normalizePackage(pkg) {
     optionalItems: uniqueFoodRows(pkg.optionalItems),
     freeItems: uniqueFoodRows(pkg.freeItems),
     quantityOffers: (Array.isArray(pkg.quantityOffers) ? pkg.quantityOffers : []).map(
-      (offer) => ({ ...offer, freeItems: uniqueFoodRows(offer?.freeItems) }),
+      (offer) => ({
+        ...offer,
+        // Default: every qualifying multiple earns the offer (buy 2 get X,
+        // buy 4 get 2X). Admin can switch an offer to once-per-order and/or
+        // cap redemptions.
+        repeatMode: offer?.repeatMode === 'once' ? 'once' : 'multiple',
+        maxRedemptions:
+          offer?.maxRedemptions === null || offer?.maxRedemptions === undefined || offer?.maxRedemptions === ''
+            ? null
+            : Math.max(0, Math.floor(Number(offer.maxRedemptions) || 0)),
+        freeItems: uniqueFoodRows(offer?.freeItems),
+      }),
     ),
     offerRule: pkg.offerRule === 'tier' ? 'tier' : 'stack',
     promo: {
@@ -144,6 +156,38 @@ function previousWeekday(weekday) {
   return WEEKDAYS[(index + 6) % 7]
 }
 
+function previousDate(date) {
+  const [y, m, d] = String(date).split('-').map(Number)
+  const prev = new Date(Date.UTC(y, m - 1, d - 1))
+  return prev.toISOString().slice(0, 10)
+}
+
+export function freeItemMinQty(item) {
+  const value = Number(item?.minQty)
+  return Number.isFinite(value) && value > 1 ? Math.floor(value) : 1
+}
+
+export function offerRedemptions(offer, quantity) {
+  const minQty = Math.floor(Number(offer?.minQty) || 0)
+  const qty = Math.floor(Number(quantity) || 0)
+  if (minQty < 1 || qty < minQty) return 0
+  let count = offer?.repeatMode === 'once' ? 1 : Math.floor(qty / minQty)
+  const cap = offer?.maxRedemptions
+  if (cap !== null && cap !== undefined && cap !== '') {
+    count = Math.min(count, Math.max(0, Math.floor(Number(cap) || 0)))
+  }
+  return count
+}
+
+export function appliedQuantityOffers(pkg, quantity) {
+  const normalized = normalizePackage(pkg)
+  if (!normalized) return []
+  const qualifying = (normalized.quantityOffers || [])
+    .filter((offer) => offerRedemptions(offer, quantity) > 0)
+    .sort((a, b) => Number(a.minQty) - Number(b.minQty))
+  return normalized.offerRule === 'tier' ? qualifying.slice(-1) : qualifying
+}
+
 // Returns { status, available, expired, reason }
 // status: 'inactive' | 'paused' | 'expired' | 'unavailable' | 'available'
 // Manual inactive/paused override every schedule rule. Enabled schedule
@@ -156,13 +200,8 @@ export function promotionStatus(rawPkg, now = new Date()) {
   const parts = riyadhParts(now)
   const { weekdays, dateRange, dailyTime } = pkg.schedule
 
-  if (dateRange.enabled && dateRange.end && parts.date > dateRange.end) {
-    return { status: 'expired', available: false, expired: true, reason: 'Expired' }
-  }
-  if (dateRange.enabled && dateRange.start && parts.date < dateRange.start) {
-    return { status: 'unavailable', available: false, expired: false, reason: 'Not started yet' }
-  }
-
+  // Overnight windows belong to the service/start date: at Saturday 01:00
+  // inside Friday 22:00-02:00, weekday AND date-range checks use Friday.
   let overnightCarry = false
   if (dailyTime.enabled) {
     const start = timeToMinutes(dailyTime.start)
@@ -172,22 +211,25 @@ export function promotionStatus(rawPkg, now = new Date()) {
         if (parts.minutes < start || parts.minutes >= end) {
           return { status: 'unavailable', available: false, expired: false, reason: 'Outside offer hours' }
         }
+      } else if (parts.minutes >= start) {
+        overnightCarry = false
+      } else if (parts.minutes < end) {
+        overnightCarry = true
       } else {
-        // Crosses midnight, e.g. 22:00-02:00. After midnight belongs to the
-        // previous day's window (for weekday/date checks).
-        if (parts.minutes >= start) {
-          overnightCarry = false
-        } else if (parts.minutes < end) {
-          overnightCarry = true
-        } else {
-          return { status: 'unavailable', available: false, expired: false, reason: 'Outside offer hours' }
-        }
+        return { status: 'unavailable', available: false, expired: false, reason: 'Outside offer hours' }
       }
     }
   }
+  const effectiveDate = overnightCarry ? previousDate(parts.date) : parts.date
+  const effectiveDay = overnightCarry ? previousWeekday(parts.weekday) : parts.weekday
 
+  if (dateRange.enabled && dateRange.end && effectiveDate > dateRange.end) {
+    return { status: 'expired', available: false, expired: true, reason: 'Expired' }
+  }
+  if (dateRange.enabled && dateRange.start && effectiveDate < dateRange.start) {
+    return { status: 'unavailable', available: false, expired: false, reason: 'Not started yet' }
+  }
   if (weekdays.enabled && Array.isArray(weekdays.days) && weekdays.days.length) {
-    const effectiveDay = overnightCarry ? previousWeekday(parts.weekday) : parts.weekday
     if (!weekdays.days.includes(effectiveDay)) {
       return { status: 'unavailable', available: false, expired: false, reason: 'Not available today' }
     }
@@ -316,7 +358,7 @@ export function applyGroupQty(group, currentSelections, foodId, nextQty) {
   return current
 }
 
-export function validateSelections(rawPkg, selections = {}, foodsById = null) {
+export function validateSelections(rawPkg, selections = {}, foodsById = null, quantity = 1) {
   const pkg = normalizePackage(rawPkg)
   const errors = []
   if (!pkg) return { ok: false, errors: ['Package not found'] }
@@ -335,6 +377,25 @@ export function validateSelections(rawPkg, selections = {}, foodsById = null) {
     else if (!isFoodSelectable(food)) {
       errors.push(`${label}: ${food.nameEn || 'a selected item'} is currently unavailable`)
     }
+  }
+  const knownGroupIds = new Set(pkg.selectionGroups.map((group) => group.id))
+  Object.entries(selections.groups || {}).forEach(([groupId, chosen]) => {
+    const hasQty = Object.values(chosen || {}).some((qty) => Number(qty) > 0)
+    if (hasQty && !knownGroupIds.has(groupId)) {
+      errors.push('Selection: a chosen group is no longer part of this package')
+    }
+  })
+  const packageQty = Math.max(1, Math.floor(Number(quantity) || 1))
+  if (foodsById) {
+    if (pkg.fixedItemsEnabled) {
+      ;(pkg.fixedItems || []).forEach((item) => checkFood('Included items', item.foodId))
+    }
+    ;(pkg.freeItems || [])
+      .filter((item) => packageQty >= freeItemMinQty(item))
+      .forEach((item) => checkFood('Free items', item.foodId))
+    appliedQuantityOffers(pkg, packageQty).forEach((offer) => {
+      ;(offer.freeItems || []).forEach((item) => checkFood('Quantity offer free items', item.foodId))
+    })
   }
   pkg.selectionGroups.forEach((group) => {
     const chosen = selections.groups?.[group.id] || {}
@@ -387,15 +448,31 @@ export function unitPriceFor(rawPkg, quantity = 1) {
   if (!pkg) return 0
   if (pkg.pricingMode === 'quantity' && pkg.quantityTiers.length) {
     const tiers = [...pkg.quantityTiers]
-      .filter((tier) => Number(tier.minQty) > 0)
+      .filter((tier) => Number.isInteger(Number(tier.minQty)) && Number(tier.minQty) > 0)
       .sort((a, b) => Number(a.minQty) - Number(b.minQty))
     let price = pkg.price
     tiers.forEach((tier) => {
       if (quantity >= Number(tier.minQty)) price = Number(tier.unitPrice) || 0
     })
-    return money(price)
+    return nonNegativeMoney(price)
   }
-  return money(pkg.price)
+  return nonNegativeMoney(pkg.price)
+}
+
+// Card/highlight price: lowest unit price a guest can actually pay,
+// with tier context when quantity pricing applies.
+export function packageDisplayPrice(rawPkg) {
+  const pkg = normalizePackage(rawPkg)
+  if (!pkg) return { price: 0, from: false, tierMinQty: null }
+  if (pkg.pricingMode === 'quantity' && pkg.quantityTiers.length) {
+    const tiers = pkg.quantityTiers
+      .filter((tier) => Number.isInteger(Number(tier.minQty)) && Number(tier.minQty) > 0)
+      .map((tier) => ({ minQty: Number(tier.minQty), unitPrice: nonNegativeMoney(tier.unitPrice) }))
+    const candidates = [{ minQty: 1, unitPrice: nonNegativeMoney(pkg.price) }, ...tiers]
+    const best = candidates.reduce((a, b) => (b.unitPrice < a.unitPrice ? b : a))
+    return { price: best.unitPrice, from: best.unitPrice < nonNegativeMoney(pkg.price), tierMinQty: best.minQty > 1 ? best.minQty : null }
+  }
+  return { price: nonNegativeMoney(pkg.price), from: false, tierMinQty: null }
 }
 
 function foodLine(foodsById, foodId, qty, extraCharge = 0) {
@@ -412,7 +489,7 @@ function foodLine(foodsById, foodId, qty, extraCharge = 0) {
 
 export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsById = {}) {
   const pkg = normalizePackage(rawPkg)
-  const qty = Math.max(1, Math.floor(Number(quantity) || 1))
+  const qty = Math.min(99, Math.max(1, Math.floor(Number(quantity) || 1)))
   if (!pkg) return null
 
   const selectedLines = []
@@ -422,7 +499,7 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
     ;(group.items || []).forEach((item) => {
       const count = intQty(chosen[item.foodId])
       if (count > 0) {
-        const charge = money(item.extraCharge)
+        const charge = nonNegativeMoney(item.extraCharge)
         extraPerPackage += charge * count
         selectedLines.push({ ...foodLine(foodsById, item.foodId, count, charge), groupId: group.id, groupNameEn: group.nameEn || '' })
       }
@@ -433,7 +510,7 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
   ;(pkg.optionalItems || []).forEach((item) => {
     const count = intQty(selections.optional?.[item.foodId])
     if (count > 0) {
-      const charge = money(item.extraCharge)
+      const charge = nonNegativeMoney(item.extraCharge)
       extraPerPackage += charge * count
       optionalLines.push(foodLine(foodsById, item.foodId, count, charge))
     }
@@ -448,26 +525,30 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
     : []
 
   // Free items configured on the package apply per package ordered.
-  const freeLines = (pkg.freeItems || []).map((item) => ({
-    ...foodLine(foodsById, item.foodId, (intQty(item.qty) || 1) * qty),
-    source: 'package',
-    conditionEn: item.conditionEn || '',
-    conditionAr: item.conditionAr || '',
-  }))
+  const freeLines = (pkg.freeItems || [])
+    .filter((item) => qty >= freeItemMinQty(item))
+    .map((item) => ({
+      ...foodLine(foodsById, item.foodId, (intQty(item.qty) || 1) * qty),
+      source: 'package',
+      minQty: freeItemMinQty(item),
+      conditionEn: item.conditionEn || '',
+      conditionAr: item.conditionAr || '',
+    }))
 
-  // Quantity offers: 'stack' applies every qualifying offer once;
-  // 'tier' applies only the highest qualifying tier.
-  const qualifying = (pkg.quantityOffers || [])
-    .filter((offer) => qty >= (Number(offer.minQty) || Infinity))
-    .sort((a, b) => Number(a.minQty) - Number(b.minQty))
-  const appliedOffers = pkg.offerRule === 'tier' ? qualifying.slice(-1) : qualifying
+  // Quantity offers: 'stack' applies every qualifying offer; 'tier'
+  // applies only the highest. Each offer repeats per qualifying multiple
+  // by default (buy 2 get X, buy 4 get 2X), unless admin set it to
+  // once-per-order or capped redemptions.
+  const appliedOffers = appliedQuantityOffers(pkg, qty)
   const offerFreeLines = []
   appliedOffers.forEach((offer) => {
+    const redemptions = offerRedemptions(offer, qty)
     ;(offer.freeItems || []).forEach((item) => {
       offerFreeLines.push({
-        ...foodLine(foodsById, item.foodId, intQty(item.qty) || 1),
+        ...foodLine(foodsById, item.foodId, (intQty(item.qty) || 1) * redemptions),
         source: 'quantity-offer',
         offerId: offer.id,
+        redemptions,
         messageEn: offer.messageEn || '',
         messageAr: offer.messageAr || '',
       })
@@ -487,6 +568,8 @@ export function calculatePackage(rawPkg, selections = {}, quantity = 1, foodsByI
     appliedOffers: appliedOffers.map((offer) => ({
       id: offer.id,
       minQty: Number(offer.minQty) || 0,
+      redemptions: offerRedemptions(offer, qty),
+      repeatMode: offer.repeatMode || 'multiple',
       messageEn: offer.messageEn || '',
       messageAr: offer.messageAr || '',
     })),
@@ -523,6 +606,7 @@ export function buildPackageSnapshot(rawPkg, selections, quantity, foodsById) {
       optionalItems: calc.optionalLines,
       freeItems: calc.freeLines,
       appliedOffers: calc.appliedOffers,
+      selections: JSON.parse(JSON.stringify(selections || { groups: {}, optional: {} })),
       promoMessageEn: pkg.promo.messageEn || '',
       promoMessageAr: pkg.promo.messageAr || '',
       scheduleSummary: scheduleSummary(pkg),
@@ -533,6 +617,63 @@ export function buildPackageSnapshot(rawPkg, selections, quantity, foodsById) {
 // Only customer-visible packages: a section whose packages are all
 // inactive/paused/expired-hidden returns [] so the menu never renders an
 // empty section heading.
+// Rebuild selections from a snapshot (new snapshots store them verbatim;
+// legacy snapshots are reconstructed from their selected/optional lines).
+export function selectionsFromSnapshot(snapshot, rawPkg = null) {
+  if (snapshot?.selections && typeof snapshot.selections === 'object') {
+    return JSON.parse(JSON.stringify({
+      groups: snapshot.selections.groups || {},
+      optional: snapshot.selections.optional || {},
+    }))
+  }
+  const groups = {}
+  const pkg = rawPkg ? normalizePackage(rawPkg) : null
+  ;(snapshot?.selectedItems || []).forEach((line) => {
+    if (!line?.foodId) return
+    // Legacy lines have no groupId: map to the first group containing it.
+    const groupId = line.groupId ||
+      pkg?.selectionGroups.find((group) => (group.items || []).some((item) => item.foodId === line.foodId))?.id
+    if (!groupId) return
+    groups[groupId] = groups[groupId] || {}
+    groups[groupId][line.foodId] = (groups[groupId][line.foodId] || 0) + intQty(line.qty)
+  })
+  const optional = {}
+  ;(snapshot?.optionalItems || []).forEach((line) => {
+    if (line?.foodId) optional[line.foodId] = intQty(line.qty)
+  })
+  return { groups, optional }
+}
+
+export function packageSelectionsKey(packageId, selections) {
+  const canonical = (obj) => Object.fromEntries(
+    Object.entries(obj || {})
+      .filter(([, qty]) => intQty(qty) > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, qty]) => [key, intQty(qty)]),
+  )
+  const groups = Object.fromEntries(
+    Object.entries(selections?.groups || {})
+      .map(([groupId, chosen]) => [groupId, canonical(chosen)])
+      .filter(([, chosen]) => Object.keys(chosen).length)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+  return JSON.stringify({ packageId, groups, optional: canonical(selections?.optional) })
+}
+
+// Recalculate an existing cart package line at a new quantity (offers,
+// free items and quantity-tier pricing follow), preserving line identity.
+export function recalculatePackageLine(line, rawPkg, quantity, foodsById) {
+  if (!line || line.kind !== 'package' || !rawPkg) return line
+  const selections = selectionsFromSnapshot(line.packageSnapshot, rawPkg)
+  const rebuilt = buildPackageSnapshot(rawPkg, selections, quantity, foodsById)
+  if (!rebuilt) return line
+  return {
+    ...rebuilt,
+    foodId: line.foodId,
+    ...(line.lineId ? { lineId: line.lineId } : {}),
+  }
+}
+
 export function packagesForSection(packages, sectionId, now = new Date()) {
   return normalizePackages(packages)
     .filter((pkg) => pkg.sectionId === sectionId)
@@ -572,12 +713,20 @@ export function validatePackage(rawPkg, { sections = null, foods = null } = {}) 
 
   const price = Number(rawPkg?.price)
   if (!Number.isFinite(price) || price < 0) err('price', 'Price must be 0 or more.')
+  else if (Math.abs(price * 100 - Math.round(price * 100)) > 1e-9) err('price', 'Price can have at most 2 decimal places (halalas).')
   else if (price === 0) warn('price', 'Price is 0 SAR — customers can order this package for free. Set a price if that is not intended.')
   if (pkg.pricingMode === 'quantity') {
     if (!pkg.quantityTiers.length) warn('quantityTiers', 'Quantity pricing is on but there are no price tiers, so the package price is used for every quantity.')
+    const tierIds = new Set(); const tierQtys = new Set()
     pkg.quantityTiers.forEach((tier, index) => {
-      if (!(Number(tier.minQty) >= 1)) err(`quantityTiers.${tier.id || index}.minQty`, 'Price tier quantity must be at least 1.')
-      if (!(Number(tier.unitPrice) >= 0)) err(`quantityTiers.${tier.id || index}.unitPrice`, 'Price tier unit price must be 0 or more.')
+      const at = `quantityTiers.${tier.id || index}`
+      if (tier.id && tierIds.has(tier.id)) err(`${at}.id`, 'Duplicate price tier ID — remove the duplicate tier.')
+      if (tier.id) tierIds.add(tier.id)
+      if (!(Number.isInteger(Number(tier.minQty)) && Number(tier.minQty) >= 1)) err(`${at}.minQty`, 'Price tier quantity must be a whole number of at least 1.')
+      else if (tierQtys.has(Number(tier.minQty))) err(`${at}.minQty`, 'Two price tiers start at the same quantity — keep one.')
+      tierQtys.add(Number(tier.minQty))
+      if (!(Number(tier.unitPrice) >= 0)) err(`${at}.unitPrice`, 'Price tier unit price must be 0 or more.')
+      else if (Math.abs(Number(tier.unitPrice) * 100 - Math.round(Number(tier.unitPrice) * 100)) > 1e-9) err(`${at}.unitPrice`, 'Price tier unit price can have at most 2 decimal places.')
     })
   }
 
@@ -608,6 +757,12 @@ export function validatePackage(rawPkg, { sections = null, foods = null } = {}) 
       }
       if (row?.extraCharge !== undefined && !(Number(row.extraCharge) >= 0)) {
         err(`${at}.extraCharge`, `${label}: extra charge must be 0 or more.`)
+      } else if (row?.extraCharge !== undefined && Math.abs(Number(row.extraCharge) * 100 - Math.round(Number(row.extraCharge) * 100)) > 1e-9) {
+        err(`${at}.extraCharge`, `${label}: extra charge can have at most 2 decimal places.`)
+      }
+      if (row?.minQty !== undefined && row?.minQty !== null && row?.minQty !== '' &&
+        !(Number.isInteger(Number(row.minQty)) && Number(row.minQty) >= 1)) {
+        err(`${at}.minQty`, `${label}: free-item minimum package quantity must be a whole number of at least 1.`)
       }
       if (row?.qty !== undefined && !(Number.isInteger(Number(row.qty)) && Number(row.qty) >= 1)) {
         err(`${at}.qty`, `${label}: quantity must be a whole number of at least 1.`)
@@ -624,9 +779,14 @@ export function validatePackage(rawPkg, { sections = null, foods = null } = {}) 
   checkFoodRows(pkg.optionalItems, 'optionalItems', 'Optional items', rawPkg?.optionalItems)
   checkFoodRows(pkg.freeItems, 'freeItems', 'Free items', rawPkg?.freeItems)
 
+  const groupIds = new Set()
   pkg.selectionGroups.forEach((group, index) => {
     const at = `selectionGroups.${group.id || index}`
     const name = group.nameEn?.trim() || `Selection group ${index + 1}`
+    if (!group.id) err(`${at}.id`, `${name}: selection group is missing its ID.`)
+    else if (groupIds.has(group.id)) err(`${at}.id`, `${name}: duplicate selection group ID — selections would collide. Remove or recreate one group.`)
+    if (group.id) groupIds.add(group.id)
+    if (!group.nameEn?.trim()) err(`${at}.nameEn`, `Selection group ${index + 1}: English group name is required.`)
     const min = Number(group.min) || 0
     const max = group.max === null || group.max === undefined || group.max === '' ? null : Number(group.max)
     const exact = group.exact === null || group.exact === undefined || group.exact === '' ? null : Number(group.exact)
@@ -640,6 +800,14 @@ export function validatePackage(rawPkg, { sections = null, foods = null } = {}) 
       !(Number.isInteger(Number(group.repeatLimit)) && Number(group.repeatLimit) >= 0)
     ) {
       err(`${at}.repeatLimit`, `${name}: repeat limit must be a whole number of 0 or more.`)
+    }
+    if (exact !== null && ((group.min !== null && group.min !== undefined && group.min !== '' && Number(group.min) !== 0 && Number(group.min) !== exact) ||
+        (max !== null && max !== exact))) {
+      err(`${at}.exact`, `${name}: exact selections (${exact}) conflict with minimum/maximum — clear minimum/maximum or make them match the exact number.`)
+    }
+    if (group.allowRepeat && group.repeatLimit !== null && group.repeatLimit !== undefined && group.repeatLimit !== '' &&
+        max !== null && Number(group.repeatLimit) > max) {
+      warn(`${at}.repeatLimit`, `${name}: repeat limit (${group.repeatLimit}) is higher than the group maximum (${max}), so the maximum wins.`)
     }
     if (exact === null && max !== null && min > max) {
       err(`${at}.min`, `${name}: minimum (${min}) is more than maximum (${max}). Lower the minimum or raise the maximum.`)
@@ -660,26 +828,54 @@ export function validatePackage(rawPkg, { sections = null, foods = null } = {}) 
     checkFoodRows(group.items, `${at}.items`, name, rawPkg?.selectionGroups?.[index]?.items)
   })
 
+  const offerIds = new Set()
   pkg.quantityOffers.forEach((offer, index) => {
     const at = `quantityOffers.${offer.id || index}`
-    if (!(Number(offer.minQty) >= 1)) err(`${at}.minQty`, 'Quantity offer: buy quantity must be at least 1.')
+    if (!offer.id) err(`${at}.id`, 'Quantity offer is missing its ID.')
+    else if (offerIds.has(offer.id)) err(`${at}.id`, 'Duplicate quantity offer ID — remove the duplicate offer.')
+    if (offer.id) offerIds.add(offer.id)
+    if (!(Number.isInteger(Number(offer.minQty)) && Number(offer.minQty) >= 1)) err(`${at}.minQty`, 'Quantity offer: buy quantity must be a whole number of at least 1.')
+    if (offer.repeatMode !== undefined && !['multiple', 'once'].includes(offer.repeatMode)) err(`${at}.repeatMode`, 'Quantity offer: repeat setting must be per multiple or once per order.')
+    if (offer.maxRedemptions !== null && offer.maxRedemptions !== undefined && offer.maxRedemptions !== '' &&
+        !(Number.isInteger(Number(offer.maxRedemptions)) && Number(offer.maxRedemptions) >= 1)) {
+      err(`${at}.maxRedemptions`, 'Quantity offer: maximum redemptions must be a whole number of at least 1, or blank for no cap.')
+    }
     if (!(offer.freeItems || []).length) warn(`${at}.freeItems`, 'Quantity offer has no free items, so it gives the customer nothing.')
     checkFoodRows(offer.freeItems, `${at}.freeItems`, 'Quantity offer free items', rawPkg?.quantityOffers?.[index]?.freeItems)
   })
 
   const { weekdays, dateRange, dailyTime } = pkg.schedule
+  const validDate = (value) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false
+    const [y, m, d] = String(value).split('-').map(Number)
+    const date = new Date(Date.UTC(y, m - 1, d))
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
+  }
+  const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ''))
+  if (weekdays.enabled && (weekdays.days || []).some((day) => !WEEKDAYS.includes(day))) {
+    err('schedule.weekdays', 'Weekly days rule contains an invalid day name.')
+  }
   if (weekdays.enabled && !(weekdays.days || []).length) {
     err('schedule.weekdays', 'Weekly days rule is on but no day is selected — the package would never be available. Pick at least one day or turn the rule off.')
   }
   if (dateRange.enabled) {
     if (!dateRange.start && !dateRange.end) warn('schedule.dateRange', 'Date validity rule is on but no dates are set.')
-    if (dateRange.start && dateRange.end && dateRange.end < dateRange.start) {
+    if (dateRange.start && !validDate(dateRange.start)) err('schedule.dateRange.start', 'Start date is not a valid date.')
+    if (dateRange.end && !validDate(dateRange.end)) err('schedule.dateRange.end', 'End date is not a valid date.')
+    if (dateRange.start && dateRange.end && validDate(dateRange.start) && validDate(dateRange.end) && dateRange.end < dateRange.start) {
       err('schedule.dateRange.end', 'End date is before the start date.')
     }
   }
   if (dailyTime.enabled && (!dailyTime.start || !dailyTime.end)) {
     err('schedule.dailyTime', 'Daily time rule is on — set both a start and an end time.')
+  } else if (dailyTime.enabled && (!validTime(dailyTime.start) || !validTime(dailyTime.end))) {
+    err('schedule.dailyTime', 'Daily start/end times must be valid 24-hour times.')
+  } else if (dailyTime.enabled && dailyTime.start === dailyTime.end) {
+    err('schedule.dailyTime', 'Daily start and end are the same time — that would mean no restriction. Set a real window or turn the rule off.')
   }
 
+  if (!pkg.sectionId && !pkg.highlight.home && !pkg.highlight.menu) {
+    warn('sectionId', 'This package has no menu section and no highlight, so customers cannot discover it except by direct link.')
+  }
   return { ok: errors.length === 0, errors, warnings }
 }

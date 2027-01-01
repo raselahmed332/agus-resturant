@@ -6,6 +6,7 @@ import { cn, formatSAR } from '../../lib/utils'
 import {
   highlightedPackages,
   normalizePackage,
+  packageDisplayPrice,
   packageVisibility,
   scheduleSummary,
 } from '../../lib/packages'
@@ -49,12 +50,21 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
           const image = custom?.image || pkg.highlight.image || pkg.image
           const visibility = packageVisibility(pkg)
           const freeNames = (pkg.freeItems || [])
-            .map((item) => foodsById[item.foodId]?.nameEn)
+            .map((item) => {
+              const name = foodsById[item.foodId]?.nameEn
+              return name ? `${item.qty || 1}× ${name}${item.minQty > 1 ? ` (order ${item.minQty}+)` : ''}` : null
+            })
             .filter(Boolean)
           const offerText = (pkg.quantityOffers || [])
-            .map((offer) => offer.messageEn)
+            .map((offer) => {
+              const free = (offer.freeItems || [])
+                .map((item) => foodsById[item.foodId]?.nameEn ? `${item.qty || 1}× ${foodsById[item.foodId].nameEn}` : null)
+                .filter(Boolean).join(', ')
+              return offer.messageEn || `Buy ${offer.minQty}${free ? `, free ${free}` : ''}${offer.repeatMode === 'once' ? ' (once per order)' : ` (every ${offer.minQty})`}`
+            })
             .filter(Boolean)
             .join(' · ')
+          const displayPrice = packageDisplayPrice(pkg)
 
           return (
             <article
@@ -87,7 +97,11 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
                       {titleAr}
                     </p>
                   </div>
-                  <span className="price shrink-0 text-xl font-bold text-primary">{formatSAR(pkg.price)}</span>
+                  <span className="price shrink-0 text-xl font-bold text-primary">
+                    {displayPrice.from ? <span className="mr-1 text-[11px] font-semibold text-muted">from</span> : null}
+                    {formatSAR(displayPrice.price)}
+                    {displayPrice.tierMinQty ? <span className="ml-1 text-[11px] font-medium text-muted">buy {displayPrice.tierMinQty}+</span> : null}
+                  </span>
                 </div>
                 {descEn ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{descEn}</p> : null}
                 {(custom?.descAr || pkg.highlight.descAr || pkg.descAr) ? (

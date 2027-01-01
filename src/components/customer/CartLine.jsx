@@ -5,21 +5,9 @@ import { useStore } from '../../store/AppStore'
 import { FoodImage } from '../ui/food-image'
 import { PackageSnapshotDetails } from '../../pages/customer/OrderBits'
 import { showUndoToast } from './common'
+import { selectionsFromSnapshot } from '../../lib/packages'
 
 const MAX_QTY = 99
-
-// Rebuild the package-builder selections from a cart snapshot so Edit can
-// reopen the package page exactly as the guest left it.
-function selectionsFromSnapshot(snapshot) {
-  const groups = {}
-  for (const line of snapshot?.selectedItems || []) {
-    if (!line.groupId) continue
-    groups[line.groupId] = { ...(groups[line.groupId] || {}), [line.foodId]: line.qty }
-  }
-  const optional = {}
-  for (const line of snapshot?.optionalItems || []) optional[line.foodId] = line.qty
-  return { groups, optional }
-}
 
 export function QuantityControl({ item, size = 'default' }) {
   const { cart, setCartQty, setCartItems } = useStore()

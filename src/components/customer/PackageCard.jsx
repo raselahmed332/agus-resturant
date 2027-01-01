@@ -5,13 +5,20 @@ import { FoodImage } from '../ui/food-image'
 import { cn, formatSAR } from '../../lib/utils'
 import {
   normalizePackage,
+  packageDisplayPrice,
   packageVisibility,
   scheduleSummary,
 } from '../../lib/packages'
 
-function foodNames(items, foodsById) {
+function foodNames(items, foodsById, { qty = false } = {}) {
   return (items || [])
-    .map((item) => foodsById?.[item.foodId]?.nameEn)
+    .map((item) => {
+      const name = foodsById?.[item.foodId]?.nameEn
+      if (!name) return null
+      const count = qty ? `${item.qty || 1}× ` : ''
+      const condition = item.minQty > 1 ? ` (order ${item.minQty}+)` : item.conditionEn ? ` (${item.conditionEn})` : ''
+      return `${count}${name}${condition}`
+    })
     .filter(Boolean)
 }
 
@@ -25,8 +32,9 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
   if (!visibility.visible) return null
   const display = pkg.cardDisplay
   const validity = scheduleSummary(pkg)
-  const included = pkg.fixedItemsEnabled ? foodNames(pkg.fixedItems, foodsById) : []
-  const freeNames = foodNames(pkg.freeItems, foodsById)
+  const included = pkg.fixedItemsEnabled ? foodNames(pkg.fixedItems, foodsById, { qty: true }) : []
+  const freeNames = foodNames(pkg.freeItems, foodsById, { qty: true })
+  const displayPrice = packageDisplayPrice(pkg)
 
   return (
     <article
@@ -104,7 +112,12 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
               <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
               <span>
                 {pkg.selectionGroups
-                  .map((group) => group.nameEn)
+                  .map((group) => {
+                    if (!group.nameEn) return null
+                    const exact = group.exact !== null && group.exact !== undefined && group.exact !== '' ? Number(group.exact) : null
+                    const limit = exact !== null ? `choose exactly ${exact}` : `choose ${group.min || 0}–${group.max ?? '∞'}`
+                    return `${group.nameEn} (${limit})`
+                  })
                   .filter(Boolean)
                   .join(' · ')}
               </span>
@@ -121,7 +134,11 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
               <Gift className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
               <span>
                 {pkg.quantityOffers
-                  .map((offer) => offer.messageEn || `Buy ${offer.minQty} for a free item`)
+                  .map((offer) => {
+                    const free = foodNames(offer.freeItems, foodsById, { qty: true }).join(', ')
+                    const base = offer.messageEn || `Buy ${offer.minQty}${free ? `, free ${free}` : ' for a free item'}`
+                    return `${base}${offer.repeatMode === 'once' ? ' (once per order)' : ` (every ${offer.minQty})`}`
+                  })
                   .join(' · ')}
               </span>
             </li>
@@ -136,7 +153,11 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
 
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
           {display.price ? (
-            <span className="price text-[22px] font-bold leading-none text-primary">{formatSAR(pkg.price)}</span>
+            <span className="price text-[22px] font-bold leading-none text-primary">
+              {displayPrice.from ? <span className="mr-1 text-xs font-semibold text-muted">from</span> : null}
+              {formatSAR(displayPrice.price)}
+              {displayPrice.tierMinQty ? <span className="ml-1 text-[11px] font-medium text-muted">each · buy {displayPrice.tierMinQty}+</span> : null}
+            </span>
           ) : (
             <span />
           )}

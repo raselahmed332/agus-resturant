@@ -1,3 +1,11 @@
+import {
+  buildPackageSnapshot,
+  normalizePackage,
+  packageSelectionsKey,
+  selectionsFromSnapshot,
+  validateSelections,
+} from './packages.js'
+
 const PREFIX = 'agus.v1.'
 
 export const KEYS = {
@@ -220,7 +228,8 @@ export function revalidateCart(cart, published, options = {}) {
     }
 
     if (item.kind === 'package') {
-      const pkg = packageById.get(item.packageId || item.packageSnapshot?.packageId)
+      const rawPkg = packageById.get(item.packageId || item.packageSnapshot?.packageId)
+      const pkg = rawPkg ? normalizePackage(rawPkg) : null
       const unavailable =
         !pkg ||
         pkg.active === false ||
@@ -231,74 +240,57 @@ export function revalidateCart(cart, published, options = {}) {
         return
       }
       const snapshot = item.packageSnapshot || {}
-      // Selected/optional items are revalidated too: a chosen dish that has
-      // since sold out, been hidden or deleted (or dropped from the package)
-      // removes the line with a notice, never confirms silently.
-      const currentExtraByFood = new Map()
-      ;(pkg.selectionGroups || []).forEach((group) => {
-        ;(group.items || []).forEach((row) => {
-          if (row?.foodId && !currentExtraByFood.has(row.foodId)) {
-            currentExtraByFood.set(row.foodId, money(row.extraCharge))
-          }
+      const selections = selectionsFromSnapshot(snapshot, pkg)
+      const foodsById = Object.fromEntries(foodById)
+      // Full revalidation against current published rules: selection
+      // limits, group membership, fixed/free/offer availability and
+      // structured free-item quantity conditions.
+      const validation = validateSelections(pkg, selections, foodsById, qty)
+      if (!validation.ok) {
+        removed.push({
+          foodId: item.foodId,
+          nameEn: item.nameEn || pkg.nameEn || '',
+          reason: 'unavailable',
+          errors: validation.errors,
         })
-      })
-      const currentOptionalExtra = new Map()
-      ;(pkg.optionalItems || []).forEach((row) => {
-        if (row?.foodId && !currentOptionalExtra.has(row.foodId)) {
-          currentOptionalExtra.set(row.foodId, money(row.extraCharge))
-        }
-      })
-      const selectedLines = Array.isArray(snapshot.selectedItems) ? snapshot.selectedItems : []
-      const optionalLines = Array.isArray(snapshot.optionalItems) ? snapshot.optionalItems : []
-      const lineInvalid = (line, extraMap) => {
-        const food = foodById.get(line?.foodId)
-        return !food || food.active === false || food.available === false || !extraMap.has(line.foodId)
+        return
       }
-      if (
-        selectedLines.some((line) => lineInvalid(line, currentExtraByFood)) ||
-        optionalLines.some((line) => lineInvalid(line, currentOptionalExtra))
-      ) {
+      const rebuilt = buildPackageSnapshot(pkg, selections, qty, foodsById)
+      if (!rebuilt) {
         removed.push({ foodId: item.foodId, nameEn: item.nameEn || pkg.nameEn || '', reason: 'unavailable' })
         return
       }
-      // Extra charges are repriced from the published package, like the
-      // base price, and reported through the same price-change notice.
-      const refreshLines = (lines, extraMap) =>
-        lines.map((line) => ({ ...line, extraCharge: extraMap.get(line.foodId) ?? money(line.extraCharge) }))
-      const nextSelected = refreshLines(selectedLines, currentExtraByFood)
-      const nextOptional = refreshLines(optionalLines, currentOptionalExtra)
-      const hasSelectionSnapshot = selectedLines.length > 0 || optionalLines.length > 0
-      const oldBase = money(snapshot.baseUnitPrice ?? item.price)
-      const newBase = money(
-        options.packageUnitPrice ? options.packageUnitPrice(pkg, qty) : pkg.price,
-      )
+      // Legacy snapshots with extras but no selection lines: keep the
+      // snapshot extra amount on top of the current base price.
+      const hasSelectionData = Boolean(snapshot.selections) ||
+        (snapshot.selectedItems || []).length > 0 || (snapshot.optionalItems || []).length > 0
+      if (!hasSelectionData && Number(snapshot.extraPerPackage) > 0) {
+        rebuilt.packageSnapshot.extraPerPackage = money(snapshot.extraPerPackage)
+        rebuilt.packageSnapshot.unitPrice = money(rebuilt.packageSnapshot.baseUnitPrice + rebuilt.packageSnapshot.extraPerPackage)
+        rebuilt.packageSnapshot.total = money(rebuilt.packageSnapshot.unitPrice * qty)
+        rebuilt.price = rebuilt.packageSnapshot.unitPrice
+      }
       const oldPrice = money(item.price)
-      const newExtra = hasSelectionSnapshot
-        ? money(
-            [...nextSelected, ...nextOptional].reduce(
-              (sum, line) => sum + money(line.extraCharge) * (Math.floor(Number(line.qty)) || 0),
-              0,
-            ),
-          )
-        : money(snapshot.extraPerPackage ?? oldPrice - oldBase)
-      const newPrice = money(newBase + newExtra)
-      if (newPrice !== oldPrice) {
-        priceChanges.push({ foodId: item.foodId, nameEn: item.nameEn || pkg.nameEn, oldPrice, newPrice })
+      const newPrice = money(rebuilt.price)
+      const snapshotChanged =
+        JSON.stringify(snapshot.freeItems || []) !== JSON.stringify(rebuilt.packageSnapshot.freeItems) ||
+        JSON.stringify(snapshot.appliedOffers || []) !== JSON.stringify(rebuilt.packageSnapshot.appliedOffers) ||
+        money(snapshot.total ?? oldPrice * qty) !== money(rebuilt.packageSnapshot.total) ||
+        Number(snapshot.quantity || qty) !== qty
+      if (newPrice !== oldPrice || snapshotChanged) {
+        priceChanges.push({
+          foodId: item.foodId,
+          nameEn: item.nameEn || pkg.nameEn,
+          oldPrice,
+          newPrice,
+          ...(snapshotChanged && newPrice === oldPrice ? { offerChanged: true } : {}),
+        })
       }
       items.push({
-        ...item,
+        ...rebuilt,
+        foodId: item.foodId,
+        ...(item.lineId ? { lineId: item.lineId } : {}),
         qty,
-        price: newPrice,
-        packageSnapshot: {
-          ...snapshot,
-          baseUnitPrice: newBase,
-          extraPerPackage: newExtra,
-          unitPrice: newPrice,
-          total: money(newPrice * qty),
-          ...(hasSelectionSnapshot
-            ? { selectedItems: nextSelected, optionalItems: nextOptional }
-            : {}),
-        },
       })
       return
     }
@@ -324,10 +316,46 @@ export function revalidateCart(cart, published, options = {}) {
     })
   })
 
+  // Identical package configurations on separate lines combine so
+  // quantity offers qualify on the whole order, not per line.
+  const merged = []
+  const packageIndex = new Map()
+  let mergedLines = false
+  items.forEach((item) => {
+    if (item.kind !== 'package') { merged.push(item); return }
+    const key = packageSelectionsKey(
+      item.packageId || item.packageSnapshot?.packageId,
+      selectionsFromSnapshot(item.packageSnapshot, packageById.get(item.packageId || item.packageSnapshot?.packageId)),
+    )
+    const existingIndex = packageIndex.get(key)
+    if (existingIndex === undefined) {
+      packageIndex.set(key, merged.length)
+      merged.push(item)
+      return
+    }
+    mergedLines = true
+    const existing = merged[existingIndex]
+    const combinedQty = Math.min(99, existing.qty + item.qty)
+    const rawPkg = packageById.get(existing.packageId || existing.packageSnapshot?.packageId)
+    const rebuilt = rawPkg
+      ? buildPackageSnapshot(rawPkg, selectionsFromSnapshot(existing.packageSnapshot, rawPkg), combinedQty, Object.fromEntries(foodById))
+      : null
+    merged[existingIndex] = rebuilt
+      ? { ...rebuilt, foodId: existing.foodId, ...(existing.lineId ? { lineId: existing.lineId } : {}), qty: combinedQty }
+      : { ...existing, qty: combinedQty }
+    priceChanges.push({
+      foodId: existing.foodId,
+      nameEn: existing.nameEn,
+      oldPrice: money(existing.price),
+      newPrice: money(merged[existingIndex].price),
+      offerChanged: true,
+    })
+  })
+
   return {
-    items,
+    items: merged,
     removed,
     priceChanges,
-    changed: removed.length > 0 || priceChanges.length > 0,
+    changed: removed.length > 0 || priceChanges.length > 0 || mergedLines,
   }
 }

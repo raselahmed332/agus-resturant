@@ -65,19 +65,23 @@ function ChangeList({ changes }) {
 // Package problems that must stop a publish, in plain language.
 function packagePublishProblems(working) {
   const problems = []
+  const warnings = []
   ;(working?.packages || []).forEach((pkg) => {
     const result = validatePackage(pkg, { sections: working.menuSections || [], foods: working.foods || [] })
     result.errors.forEach((issue) =>
       problems.push(`${pkg.nameEn || 'Unnamed package'}: ${issue.message}`),
     )
+    result.warnings.forEach((issue) =>
+      warnings.push(`${pkg.nameEn || 'Unnamed package'}: ${issue.message}`),
+    )
   })
-  return problems
+  return { problems, warnings }
 }
 
 export function PublishConfirmDialog({ status, open, onClose, onConfirm }) {
   const { working } = useStore()
   if (!status) return null
-  const problems = status.pageId === 'packages' ? packagePublishProblems(working) : []
+  const { problems, warnings } = status.pageId === 'packages' ? packagePublishProblems(working) : { problems: [], warnings: [] }
   return (
     <Dialog
       open={open}
@@ -101,6 +105,16 @@ export function PublishConfirmDialog({ status, open, onClose, onConfirm }) {
     >
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">What will change</p>
       <ChangeList changes={status.changes} />
+      {warnings.length ? (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+          <p className="font-semibold">Check these warnings before publishing (publishing is still allowed):</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {problems.length ? (
         <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs leading-5 text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
           <p className="font-semibold">Fix these package problems before publishing:</p>

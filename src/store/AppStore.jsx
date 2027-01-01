@@ -33,7 +33,15 @@ import {
   routeEditToDrafts,
   slicesEqual,
 } from '../lib/pageDrafts'
-import { normalizeMenuSections, normalizePackages, promotionStatus, unitPriceFor } from '../lib/packages'
+import {
+  normalizeMenuSections,
+  normalizePackages,
+  packageSelectionsKey,
+  promotionStatus,
+  recalculatePackageLine,
+  selectionsFromSnapshot,
+  unitPriceFor,
+} from '../lib/packages'
 
 const StoreContext = createContext(null)
 
@@ -494,20 +502,59 @@ export function AppProvider({ children }) {
     return true
   }, [])
 
-  const addPackageToCart = useCallback((snapshotLine) => {
-    if (!snapshotLine || snapshotLine.kind !== 'package') return false
-    setCart((prev) => [...prev, snapshotLine])
-    return true
+  const recalcLine = useCallback((line, qty) => {
+    if (line?.kind !== 'package') return { ...line, qty }
+    const published = publishedRef.current
+    const pkg = (published.packages || []).find(
+      (item) => item.id === (line.packageId || line.packageSnapshot?.packageId),
+    )
+    if (!pkg) return { ...line, qty }
+    const foodsById = Object.fromEntries((published.foods || []).map((food) => [food.id, food]))
+    return recalculatePackageLine(line, pkg, qty, foodsById)
   }, [])
 
-  const setCartQty = useCallback((foodId, qty) => {
-    const nextQty = Math.min(99, Math.max(0, Number(qty) || 0))
-    setCart((prev) =>
-      nextQty === 0
-        ? prev.filter((item) => item.foodId !== foodId)
-        : prev.map((item) => (item.foodId === foodId ? { ...item, qty: nextQty } : item)),
+  const addPackageToCart = useCallback((snapshotLine) => {
+    if (!snapshotLine || snapshotLine.kind !== 'package') return false
+    // Identical configurations combine into one line so quantity offers
+    // qualify on the combined quantity.
+    const key = packageSelectionsKey(
+      snapshotLine.packageId || snapshotLine.packageSnapshot?.packageId,
+      selectionsFromSnapshot(snapshotLine.packageSnapshot),
     )
-  }, [])
+    const existing = cartRef.current.find(
+      (item) => item.kind === 'package' &&
+        packageSelectionsKey(
+          item.packageId || item.packageSnapshot?.packageId,
+          selectionsFromSnapshot(item.packageSnapshot),
+        ) === key,
+    )
+    if (existing) {
+      const combined = Math.min(99, existing.qty + snapshotLine.qty)
+      const next = cartRef.current.map((item) =>
+        item.foodId === existing.foodId ? recalcLine(existing, combined) : item)
+      cartRef.current = next
+      setCart(next)
+      writeStorage(KEYS.cart, next)
+      return true
+    }
+    const next = [...cartRef.current, snapshotLine]
+    cartRef.current = next
+    setCart(next)
+    writeStorage(KEYS.cart, next)
+    return true
+  }, [recalcLine])
+
+  const setCartQty = useCallback((foodId, qty) => {
+    const nextQty = Math.min(99, Math.max(0, Math.floor(Number(qty) || 0)))
+    // Package lines recalculate offers/free items/tier price at the new
+    // quantity instead of keeping a stale snapshot.
+    const next = nextQty === 0
+      ? cartRef.current.filter((item) => item.foodId !== foodId)
+      : cartRef.current.map((item) => (item.foodId === foodId ? recalcLine(item, nextQty) : item))
+    cartRef.current = next
+    setCart(next)
+    writeStorage(KEYS.cart, next)
+  }, [recalcLine])
 
   const removeFromCart = useCallback((foodId) => {
     setCart((prev) => prev.filter((item) => item.foodId !== foodId))
@@ -526,12 +573,18 @@ export function AppProvider({ children }) {
     writeStorage(KEYS.cart, next)
   }, [])
   const replaceCartLine = useCallback((lineId, nextLine) => {
-    setCart((prev) => {
-      const next = prev.map((item) => ((item.lineId || item.foodId) === lineId ? { ...nextLine, lineId: item.lineId || nextLine.lineId } : item))
-      cartRef.current = next
-      writeStorage(KEYS.cart, next)
-      return next
-    })
+    const existing = cartRef.current.find((item) => (item.lineId || item.foodId) === lineId)
+    if (!existing) return false
+    if ((existing.packageId || existing.packageSnapshot?.packageId) !==
+        (nextLine.packageId || nextLine.packageSnapshot?.packageId)) return false
+    const next = cartRef.current.map((item) =>
+      (item.lineId || item.foodId) === lineId
+        ? { ...nextLine, foodId: item.foodId, lineId: item.lineId || nextLine.lineId }
+        : item)
+    cartRef.current = next
+    setCart(next)
+    writeStorage(KEYS.cart, next)
+    return true
   }, [])
   const setOrderNote = useCallback((value) => {
     const next = String(value ?? '').slice(0, 240)

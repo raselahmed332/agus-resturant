@@ -25,7 +25,7 @@ import {
 export function PackageDetailsPage() {
   const { id } = useParams()
   const content = usePublicContent()
-  const { addPackageToCart, openCart, replaceCartLine } = useStore()
+  const { addPackageToCart, cart, openCart, replaceCartLine } = useStore()
   const location = useLocation()
   const editState = location.state?.editLineId ? location.state : null
   const { toast } = useToast()
@@ -63,7 +63,10 @@ export function PackageDetailsPage() {
     }
   }, [highlightGroupId, firstIncompleteGroup])
 
-  if (!pkg) {
+  const visibility = pkg ? packageVisibility(pkg) : null
+  // Hidden (inactive/paused/expired-hide) packages are not exposed by
+  // direct URL either — same state as a missing package.
+  if (!pkg || !visibility.visible) {
     return (
       <div className="site-container py-16">
         <EmptyState
@@ -79,19 +82,37 @@ export function PackageDetailsPage() {
     )
   }
 
-  const visibility = packageVisibility(pkg)
-  const validation = validateSelections(pkg, selections, foodsById)
+  const editLine = editState
+    ? cart.find((item) => (item.lineId || item.foodId) === editState.editLineId)
+    : null
+  const editValid = !editState || Boolean(
+    editLine && (editLine.packageId || editLine.packageSnapshot?.packageId) === pkg.id,
+  )
+  const validation = validateSelections(pkg, selections, foodsById, quantity)
   const calc = calculatePackage(pkg, selections, quantity, foodsById)
   const validity = scheduleSummary(pkg)
 
   const setGroupQty = (group, foodId, nextQty) => {
-    setSelections((prev) => ({
-      ...prev,
-      groups: {
-        ...prev.groups,
-        [group.id]: applyGroupQty(group, prev.groups[group.id], foodId, nextQty),
-      },
-    }))
+    setSelections((prev) => {
+      const current = prev.groups[group.id] || {}
+      const { max } = groupLimits(group)
+      const total = Object.values(current).reduce((sum, qty) => sum + qty, 0)
+      let base = current
+      // Exact/max groups: tapping + on another item swaps it in instead
+      // of forcing the guest to deselect first.
+      if (nextQty > (current[foodId] || 0) && total >= max && max > 0 && !current[foodId]) {
+        const swapOut = Object.entries(current).find(([, qty]) => qty > 0)
+        if (swapOut) {
+          base = { ...current }
+          if (swapOut[1] <= 1) delete base[swapOut[0]]
+          else base[swapOut[0]] = swapOut[1] - 1
+        }
+      }
+      return {
+        ...prev,
+        groups: { ...prev.groups, [group.id]: applyGroupQty(group, base, foodId, nextQty) },
+      }
+    })
   }
 
   const setOptionalQty = (item, nextQty) => {
@@ -126,7 +147,14 @@ export function PackageDetailsPage() {
     const line = buildPackageSnapshot(pkg, selections, quantity, foodsById)
     if (!line) return
     if (editState) {
-      replaceCartLine(editState.editLineId, line)
+      if (!editValid || !replaceCartLine(editState.editLineId, line)) {
+        toast({
+          type: 'error',
+          title: 'This cart line is no longer there',
+          description: 'It may have been removed in another tab. Add the package again to continue.',
+        })
+        return
+      }
       toast({
         type: 'success',
         title: 'Package updated',
@@ -203,6 +231,11 @@ export function PackageDetailsPage() {
               {validity ? (
                 <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
                   <CalendarClock className="h-3.5 w-3.5 text-primary" /> {validity}
+                </p>
+              ) : null}
+              {editState && !editValid ? (
+                <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                  This cart line is no longer in your cart, so it cannot be updated. Add the package again instead.
                 </p>
               ) : null}
               {!visibility.orderable ? (
@@ -319,10 +352,9 @@ export function PackageDetailsPage() {
                           label={nameEn}
                           disabled={!visibility.orderable}
                           increaseDisabled={!selectable}
-                          max={Math.min(
-                            repeatLimitFor(group),
-                            count + Math.max(0, max - total),
-                          )}
+                          max={count === 0 && total >= max && max > 0
+                            ? 1
+                            : Math.min(repeatLimitFor(group), count + Math.max(0, max - total))}
                           onChange={(next) => setGroupQty(group, item.foodId, next)}
                         />
                       </div>
@@ -387,6 +419,7 @@ export function PackageDetailsPage() {
                   <li key={item.id || item.foodId}>
                     {foodsById[item.foodId]?.nameEn || 'Item no longer available'} × {item.qty}
                     {!isFoodSelectable(foodsById[item.foodId]) ? ' (currently unavailable)' : ''}
+                    {item.minQty > 1 ? ` — free when you order ${item.minQty}+ packages` : ''}
                     {item.conditionEn ? ` — ${item.conditionEn}` : ''}
                   </li>
                 ))}
@@ -407,6 +440,8 @@ export function PackageDetailsPage() {
                       {applied ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <span className="mt-0.5 h-4 w-4 shrink-0" />}
                       <span>
                         Buy {offer.minQty}: {offer.messageEn || 'free items included'}
+                        {offer.repeatMode === 'once' ? ' (once per order)' : ` (every ${offer.minQty} packages)`}
+                        {offer.maxRedemptions ? ` · max ${offer.maxRedemptions} time${offer.maxRedemptions === 1 ? '' : 's'}` : ''}
                         {applied ? <span className="font-semibold text-emerald-600"> · Applied</span> : null}
                       </span>
                     </li>

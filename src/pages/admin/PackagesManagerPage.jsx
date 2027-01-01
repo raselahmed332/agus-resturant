@@ -867,7 +867,7 @@ function PackageEditor({ initial, isNew, foods, sections, onAutosave, onClose, o
             sectionKey="free"
             icon={Gift}
             title="Free items"
-            description="Free items included with every package. Leave empty to hide."
+            description="Free items included with every package. Set a minimum package quantity to make a free item conditional. Leave empty to hide."
             open={openSections.has('free')}
             onToggle={toggleSection}
           >
@@ -878,7 +878,7 @@ function PackageEditor({ initial, isNew, foods, sections, onAutosave, onClose, o
               condition
               fieldPrefix="freeItems"
               onChange={(rows) => set({ freeItems: rows })}
-              makeRow={() => ({ id: uid('free'), foodId: foods[0]?.id || '', qty: 1, conditionEn: '', conditionAr: '' })}
+              makeRow={() => ({ id: uid('free'), foodId: foods[0]?.id || '', qty: 1, minQty: 1, conditionEn: '', conditionAr: '' })}
             />
           </AccordionSection>
 
@@ -898,7 +898,7 @@ function PackageEditor({ initial, isNew, foods, sections, onAutosave, onClose, o
                   set({
                     quantityOffers: [
                       ...pkg.quantityOffers,
-                      { id: uid('qo'), minQty: 2, freeItems: [], messageEn: '', messageAr: '' },
+                      { id: uid('qo'), minQty: 2, repeatMode: 'multiple', maxRedemptions: null, freeItems: [], messageEn: '', messageAr: '' },
                     ],
                   })
                 }
@@ -916,6 +916,23 @@ function PackageEditor({ initial, isNew, foods, sections, onAutosave, onClose, o
                         id={`offer-${offer.id}-qty`}
                         type="number" min="1" value={offer.minQty}
                         onChange={(e) => set({ quantityOffers: pkg.quantityOffers.map((o) => o.id === offer.id ? { ...o, minQty: Number(e.target.value) || 1 } : o) })}
+                      />
+                    </Field>
+                    <Field label="How often does it apply?" htmlFor={`offer-${offer.id}-repeat`}>
+                      <Select
+                        id={`offer-${offer.id}-repeat`}
+                        value={offer.repeatMode || 'multiple'}
+                        onChange={(e) => set({ quantityOffers: pkg.quantityOffers.map((o) => o.id === offer.id ? { ...o, repeatMode: e.target.value } : o) })}
+                      >
+                        <option value="multiple">Every qualifying multiple (buy 4 = 2× offer)</option>
+                        <option value="once">Once per order</option>
+                      </Select>
+                    </Field>
+                    <Field label="Max times (blank = no cap)" htmlFor={`offer-${offer.id}-maxRedemptions`}>
+                      <Input
+                        id={`offer-${offer.id}-maxRedemptions`}
+                        type="number" min="1" value={offer.maxRedemptions ?? ''}
+                        onChange={(e) => set({ quantityOffers: pkg.quantityOffers.map((o) => o.id === offer.id ? { ...o, maxRedemptions: e.target.value === '' ? null : Number(e.target.value) } : o) })}
                       />
                     </Field>
                     <Field label="Offer message (English)" htmlFor={`offer-${offer.id}-msgEn`}>
@@ -1146,13 +1163,13 @@ function PackagePreview({ pkg, foods, sections }) {
           : null}
         {pkg.cardDisplay.freeItems && pkg.freeItems.length ? (
           <p className="text-xs leading-5 text-emerald-700 dark:text-emerald-400">
-            Free: {pkg.freeItems.map((item) => `${item.qty || 1}× ${foodName(item.foodId)}`).join(', ')}
+            Free: {pkg.freeItems.map((item) => `${item.qty || 1}× ${foodName(item.foodId)}${item.minQty > 1 ? ` (order ${item.minQty}+)` : ''}`).join(', ')}
           </p>
         ) : null}
         {pkg.cardDisplay.quantityOffers
           ? pkg.quantityOffers.map((offer) => (
               <p key={offer.id} className="text-xs leading-5 text-muted">
-                Buy {offer.minQty}: free {(offer.freeItems || []).map((item) => foodName(item.foodId)).join(', ') || '—'}
+                Buy {offer.minQty}: free {(offer.freeItems || []).map((item) => `${item.qty || 1}× ${foodName(item.foodId)}`).join(', ') || '—'}{offer.repeatMode === 'once' ? ' (once per order)' : ` (every ${offer.minQty})`}
                 {offer.messageEn ? ` · ${offer.messageEn}` : ''}
               </p>
             ))
@@ -1439,10 +1456,13 @@ function FoodRows({ rows, foods, onChange, makeRow, qtyLabel, qtyKey = 'qty', ch
           ) : null}
           {condition ? (
             <>
-              <Field label="Condition (English)" className="min-w-[180px] flex-1" htmlFor={`${fieldPrefix}-${row.id}-condEn`}>
+              <Field label="Free when ordering at least (packages)" className="w-44" htmlFor={`${fieldPrefix}-${row.id}-minQty`}>
+                <Input id={`${fieldPrefix}-${row.id}-minQty`} type="number" min="1" value={row.minQty ?? 1} onChange={(e) => update(row.id, { minQty: Number(e.target.value) || 1 })} />
+              </Field>
+              <Field label="Condition note (English)" className="min-w-[180px] flex-1" htmlFor={`${fieldPrefix}-${row.id}-condEn`}>
                 <Input id={`${fieldPrefix}-${row.id}-condEn`} value={row.conditionEn || ''} onChange={(e) => update(row.id, { conditionEn: e.target.value })} />
               </Field>
-              <Field label="Condition (Arabic)" className="min-w-[180px] flex-1" htmlFor={`${fieldPrefix}-${row.id}-condAr`}>
+              <Field label="Condition note (Arabic)" className="min-w-[180px] flex-1" htmlFor={`${fieldPrefix}-${row.id}-condAr`}>
                 <Input id={`${fieldPrefix}-${row.id}-condAr`} value={row.conditionAr || ''} dir="rtl" onChange={(e) => update(row.id, { conditionAr: e.target.value })} />
               </Field>
             </>
