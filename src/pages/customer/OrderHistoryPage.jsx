@@ -5,6 +5,7 @@ import { useStore } from '../../store/AppStore'
 import { usePageMeta } from '../../lib/usePageMeta'
 import { EmptyState } from '../../components/ui/empty-state'
 import { formatDateTime, formatSAR } from '../../lib/utils'
+import { lineSubtotal, recomputeOrderTotal } from '../../lib/orderPresentation'
 import { Badge } from '../../components/ui/badge'
 import { useConfirm } from '../../components/ui/confirm'
 import { useToast } from '../../components/ui/toast'
@@ -124,7 +125,7 @@ export function OrderHistoryPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-medium text-muted">
-                        {itemCount} {itemCount === 1 ? 'item' : 'items'} · {formatSAR(order.total)}
+                        {itemCount} {itemCount === 1 ? 'item' : 'items'} · {formatSAR(recomputeOrderTotal(order))}
                       </span>
                       <button
                         type="button"
@@ -155,7 +156,7 @@ export function OrderHistoryPage() {
                               </p>
                             ) : null}
                           </div>
-                          <span className="shrink-0 text-sm tabular-nums text-muted">{formatSAR(item.subtotal)}</span>
+                          <span className="shrink-0 text-sm tabular-nums text-muted">{formatSAR(lineSubtotal(item))}</span>
                         </li>
                       ))}
                     </ul>
@@ -163,7 +164,7 @@ export function OrderHistoryPage() {
                     <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-3.5">
                       <div>
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Total</p>
-                        <p className="price text-2xl font-semibold text-primary">{formatSAR(order.total)}</p>
+                        <p className="price text-2xl font-semibold text-primary">{formatSAR(recomputeOrderTotal(order))}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Link

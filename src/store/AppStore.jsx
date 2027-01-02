@@ -23,6 +23,7 @@ import {
 } from '../lib/storage'
 import { createSeedContent, createSeedMeta, DEMO_ADMIN, DEFAULT_LOGO } from '../data/seed'
 import { uid } from '../lib/utils'
+import { branchSnapshotForOrder, uniqueOrderCode } from '../lib/orderPresentation'
 import {
   ADMIN_PAGES,
   composeWorking,
@@ -237,6 +238,7 @@ export function AppProvider({ children }) {
   const pageMetaRef = useRef(pageMeta)
   const historyRef = useRef(publishHistory)
   const cartRef = useRef(cart)
+  const ordersRef = useRef(orders)
   const tableNumberRef = useRef(tableNumber)
   const orderNoteRef = useRef(orderNote)
   const confirmLock = useRef(false)
@@ -255,6 +257,9 @@ export function AppProvider({ children }) {
   useEffect(() => {
     cartRef.current = cart
   }, [cart])
+  useEffect(() => {
+    ordersRef.current = orders
+  }, [orders])
   useEffect(() => {
     tableNumberRef.current = tableNumber
   }, [tableNumber])
@@ -648,16 +653,25 @@ export function AppProvider({ children }) {
       options && typeof options === 'object' && 'tableNumber' in options
         ? sanitizeTableNumber(options.tableNumber)
         : sanitizeTableNumber(tableNumberRef.current)
+    const branch = branchSnapshotForOrder(
+      publishedRef.current.branchesList,
+      options && typeof options === 'object' ? options.branchId : null,
+    )
     const order = {
       id: uid('ord'),
-      code: `AG-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      code: uniqueOrderCode(ordersRef.current),
       createdAt: new Date().toISOString(),
+      branchId: branch?.id || null,
+      branch,
+      staffSeenAt: null,
       tableNumber: table || null,
       note: (options && typeof options === 'object' && 'note' in options ? String(options.note || '') : orderNoteRef.current).slice(0, 240) || null,
       items,
       total,
     }
-    setOrders((prev) => [order, ...prev])
+    ordersRef.current = [order, ...ordersRef.current]
+    setOrders(ordersRef.current)
+    writeStorage(KEYS.orders, ordersRef.current)
     cartRef.current = []
     setCart([])
     writeStorage(KEYS.cart, [])
@@ -671,6 +685,20 @@ export function AppProvider({ children }) {
       confirmLock.current = false
     }, 900)
     return order
+  }, [])
+
+  // Guest taps "Done — staff has seen this" on the show-to-staff screen.
+  // Persisted on the order so reopening it shows the seen state.
+  const markOrderStaffSeen = useCallback((orderId) => {
+    const existing = ordersRef.current.find((item) => item.id === orderId)
+    if (!existing) return false
+    if (existing.staffSeenAt) return true
+    const next = ordersRef.current.map((item) =>
+      item.id === orderId ? { ...item, staffSeenAt: new Date().toISOString() } : item)
+    ordersRef.current = next
+    setOrders(next)
+    writeStorage(KEYS.orders, next)
+    return true
   }, [])
 
   const login = useCallback(
@@ -792,6 +820,7 @@ export function AppProvider({ children }) {
       setCartItems,
       replaceCartLine,
       confirmOrder,
+      markOrderStaffSeen,
       cartOpen,
       openCart,
       closeCart,
@@ -849,6 +878,7 @@ export function AppProvider({ children }) {
       setCartItems,
       replaceCartLine,
       confirmOrder,
+      markOrderStaffSeen,
       cartOpen,
       openCart,
       closeCart,

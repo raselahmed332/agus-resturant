@@ -116,18 +116,22 @@ export function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 }
 
+// Restaurant-local time: always Asia/Riyadh, never the guest device's
+// timezone, so staff and guest read the same order time.
 export function formatDateTime(value) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return { date: '—', time: '—', full: '—' }
+  const timeZone = 'Asia/Riyadh'
   return {
-    date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    time: date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone }),
+    time: date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone }),
     full: date.toLocaleString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone,
     }),
   }
 }

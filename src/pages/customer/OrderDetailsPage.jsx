@@ -6,6 +6,7 @@ import { usePageMeta } from '../../lib/usePageMeta'
 import { EmptyState } from '../../components/ui/empty-state'
 import { FoodImage } from '../../components/ui/food-image'
 import { formatDateTime, formatSAR } from '../../lib/utils'
+import { lineSubtotal, recomputeOrderTotal } from '../../lib/orderPresentation'
 
 export function OrderDetailsPage() {
   const { id } = useParams()
@@ -94,7 +95,7 @@ export function OrderDetailsPage() {
                       </p>
                     </div>
                     <p className="price shrink-0 text-lg font-bold text-foreground">
-                      {formatSAR(item.subtotal)}
+                      {formatSAR(lineSubtotal(item))}
                     </p>
                   </div>
                   <PackageSnapshotDetails item={item} />
@@ -105,7 +106,7 @@ export function OrderDetailsPage() {
           <div className="flex items-center justify-between border-t border-border px-5 py-4 sm:px-6">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Total</p>
-              <p className="price text-2xl font-semibold text-primary">{formatSAR(order.total)}</p>
+              <p className="price text-2xl font-semibold text-primary">{formatSAR(recomputeOrderTotal(order))}</p>
             </div>
             <div className="flex gap-2">
               <Link
