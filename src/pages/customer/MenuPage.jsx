@@ -16,9 +16,11 @@ import {
 import { normalizeMenuSections, packagesForSection } from '../../lib/packages'
 import { PackageCard } from '../../components/customer/PackageCard'
 import { PromotionHighlights } from '../../components/customer/PromotionHighlights'
+import { usePromotionClock } from '../../lib/usePromotionClock'
 
 export function MenuPage() {
   const content = usePublicContent()
+  const promotionNow = usePromotionClock(content.packages)
   const [query, setQuery] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   usePageMeta(
@@ -50,8 +52,8 @@ export function MenuPage() {
   const foods = useMemo(() => groups.flatMap((group) => group.foods), [groups])
   // Search covers packages too; highlights/sections hide while searching.
   const matchedPackages = useMemo(
-    () => (searching ? searchPackages(content.packages, query) : []),
-    [content.packages, query, searching],
+    () => (searching ? searchPackages(content.packages, query, promotionNow) : []),
+    [content.packages, query, searching, promotionNow],
   )
   const isFiltering = searching
   // Shareable ?category=<id> scrolls to that section on load; unknown,
@@ -448,7 +450,7 @@ export function MenuPage() {
         </div>
 
         {!query ? menuSections.map((section) => {
-          const sectionPackages = packagesForSection(content.packages, section.id)
+          const sectionPackages = packagesForSection(content.packages, section.id, promotionNow)
           if (!sectionPackages.length) return null
           return (
             <div key={section.id} id={`menu-section-${section.id}`} className="mt-10 scroll-mt-56 first:mt-6 lg:scroll-mt-44">

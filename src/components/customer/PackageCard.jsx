@@ -9,6 +9,7 @@ import {
   packageVisibility,
   scheduleSummary,
 } from '../../lib/packages'
+import { usePromotionClock } from '../../lib/usePromotionClock'
 
 function foodNames(items, foodsById, { qty = false } = {}) {
   return (items || [])
@@ -26,9 +27,10 @@ function foodNames(items, foodsById, { qty = false } = {}) {
 // cards are not reused: this card shows package conditions, free items and
 // quantity offers, hiding every section the admin did not configure.
 export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
+  const now = usePromotionClock(rawPkg ? [rawPkg] : [])
   const pkg = normalizePackage(rawPkg)
   if (!pkg) return null
-  const visibility = packageVisibility(pkg)
+  const visibility = packageVisibility(pkg, now)
   if (!visibility.visible) return null
   const display = pkg.cardDisplay
   const validity = scheduleSummary(pkg)

@@ -132,6 +132,7 @@ export function riyadhParts(date = new Date()) {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hourCycle: 'h23',
   }).formatToParts(date)
   const get = (type) => parts.find((part) => part.type === type)?.value || ''
@@ -141,6 +142,7 @@ export function riyadhParts(date = new Date()) {
     weekday: get('weekday'),
     date: `${get('year')}-${get('month')}-${get('day')}`,
     minutes: hour * 60 + minute,
+    seconds: Number(get('second')) || 0,
     time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
   }
 }
@@ -270,6 +272,54 @@ export function highlightVisible(rawPkg, place, now = new Date()) {
   if (state.available) return true
   if (state.expired && pkg.expiredBehavior === 'show') return true
   return false
+}
+
+// Next instant (epoch ms) at which any of these packages could change
+// status purely because time passed — daily start/end, Riyadh midnight
+// (weekday / date-range rollover), date-range start, or the midnight after
+// the end date. Live pages schedule one timer for this instant instead of
+// polling, so an offer disables/hides the moment it ends even if the page
+// stays open. Returns null when no enabled schedule rule can change.
+// Asia/Riyadh is UTC+3 year-round (no DST), so wall-clock conversion is exact.
+function addDays(dateStr, days) {
+  const [y, m, d] = String(dateStr).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
+function riyadhWallToEpoch(dateStr, minutes) {
+  const [y, m, d] = String(dateStr).split('-').map(Number)
+  return Date.UTC(y, m - 1, d, Math.floor(minutes / 60) - 3, minutes % 60)
+}
+
+export function nextPromotionBoundary(packages, now = new Date()) {
+  const nowMs = now.getTime()
+  const parts = riyadhParts(now)
+  const candidates = []
+  normalizePackages(packages).forEach((pkg) => {
+    if (!pkg.active || pkg.paused) return
+    const { weekdays, dateRange, dailyTime } = pkg.schedule
+    if (!weekdays.enabled && !dateRange.enabled && !dailyTime.enabled) return
+    // Riyadh midnight: weekday and effective-date rollover.
+    candidates.push(riyadhWallToEpoch(addDays(parts.date, 1), 0))
+    if (dailyTime.enabled) {
+      const start = timeToMinutes(dailyTime.start)
+      const end = timeToMinutes(dailyTime.end)
+      if (start !== null && end !== null && start !== end) {
+        ;[0, 1].forEach((offset) => {
+          candidates.push(riyadhWallToEpoch(addDays(parts.date, offset), start))
+          candidates.push(riyadhWallToEpoch(addDays(parts.date, offset), end))
+        })
+      }
+    }
+    if (dateRange.enabled) {
+      if (dateRange.start) candidates.push(riyadhWallToEpoch(dateRange.start, 0))
+      // Expired from the midnight after the end date (an overnight window
+      // may carry availability past it; the daily-end candidate covers that).
+      if (dateRange.end) candidates.push(riyadhWallToEpoch(addDays(dateRange.end, 1), 0))
+    }
+  })
+  const future = candidates.filter((ms) => ms > nowMs)
+  return future.length ? Math.min(...future) : null
 }
 
 export function scheduleSummary(rawPkg) {

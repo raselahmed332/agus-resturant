@@ -10,12 +10,14 @@ import {
   packageVisibility,
   scheduleSummary,
 } from '../../lib/packages'
+import { usePromotionClock } from '../../lib/usePromotionClock'
 
 // Promotion Highlights (Fixing List #4 Part F): a presentation area separate
 // from Package Cards and menu sections, fed by the same package data.
 // place: 'home' | 'menu' — visibility is controlled independently per place.
 export function PromotionHighlights({ packages, foodsById = {}, place = 'home', className }) {
-  const highlights = highlightedPackages(packages, place)
+  const now = usePromotionClock(packages)
+  const highlights = highlightedPackages(packages, place, now)
   if (!highlights.length) return null
   const layout = highlights[0]?.highlight.layout === 'grid' ? 'grid' : 'slider'
 
@@ -48,7 +50,7 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
           const descEn = custom?.descEn || pkg.highlight.descEn || pkg.descEn
           const messageEn = custom?.messageEn || pkg.highlight.messageEn || pkg.promo.messageEn
           const image = custom?.image || pkg.highlight.image || pkg.image
-          const visibility = packageVisibility(pkg)
+          const visibility = packageVisibility(pkg, now)
           const freeNames = (pkg.freeItems || [])
             .map((item) => {
               const name = foodsById[item.foodId]?.nameEn

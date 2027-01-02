@@ -21,6 +21,7 @@ import {
   scheduleSummary,
   validateSelections,
 } from '../../lib/packages'
+import { usePromotionClock } from '../../lib/usePromotionClock'
 
 export function PackageDetailsPage() {
   const { id } = useParams()
@@ -63,10 +64,23 @@ export function PackageDetailsPage() {
     }
   }, [highlightGroupId, firstIncompleteGroup])
 
-  const visibility = pkg ? packageVisibility(pkg) : null
+  // Live clock: if the offer ends while this page is open, Add disables
+  // immediately with an "Offer ended" warning (Rasel decision 2027-01-02),
+  // instead of waiting for a refresh.
+  const promotionNow = usePromotionClock(pkg ? [pkg] : [])
+  const visibility = pkg ? packageVisibility(pkg, promotionNow) : null
+  const wasOrderableRef = useRef(false)
+  useEffect(() => {
+    if (visibility?.orderable) wasOrderableRef.current = true
+  }, [visibility?.orderable])
+  // Derived synchronously so an expired-hide package never flashes
+  // "Package not found" for a frame before the warning appears.
+  const offerEnded = Boolean(wasOrderableRef.current && visibility && !visibility.orderable)
   // Hidden (inactive/paused/expired-hide) packages are not exposed by
-  // direct URL either — same state as a missing package.
-  if (!pkg || !visibility.visible) {
+  // direct URL either — same state as a missing package. Exception: a
+  // package that was orderable when the guest opened it stays on screen
+  // (disabled, with the Offer ended warning) when it expires mid-visit.
+  if (!pkg || (!visibility.visible && !offerEnded)) {
     return (
       <div className="site-container py-16">
         <EmptyState
@@ -131,7 +145,9 @@ export function PackageDetailsPage() {
   }
 
   const handleAdd = () => {
-    if (!visibility.orderable) return
+    // Re-check at click time, not render time, so a tap in the same
+    // second the offer ends can never add an expired package.
+    if (!packageVisibility(pkg).orderable) return
     if (!validation.ok) {
       setShowErrors(true)
       if (firstIncompleteGroup) {
@@ -180,9 +196,11 @@ export function PackageDetailsPage() {
   }
 
   const addLabel = !visibility.orderable
-    ? visibility.expired
-      ? 'Expired / Not Available'
-      : 'Not Available Now'
+    ? offerEnded
+      ? 'Offer Ended'
+      : visibility.expired
+        ? 'Expired / Not Available'
+        : 'Not Available Now'
     : editState
       ? 'Update Package'
       : 'Add to Order'
@@ -236,6 +254,14 @@ export function PackageDetailsPage() {
               {editState && !editValid ? (
                 <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
                   This cart line is no longer in your cart, so it cannot be updated. Add the package again instead.
+                </p>
+              ) : null}
+              {offerEnded && !visibility.orderable ? (
+                <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                  Offer ended — this promotion is no longer available, so it cannot be added to your order.
+                  <span lang="ar" dir="rtl" className="arabic block text-right font-medium">
+                    انتهى العرض — لم يعد هذا العرض متاحاً.
+                  </span>
                 </p>
               ) : null}
               {!visibility.orderable ? (
@@ -513,7 +539,11 @@ export function PackageDetailsPage() {
           first problem shown right above it instead of off-screen. */}
       <div aria-hidden="true" className="h-[calc(6.5rem+env(safe-area-inset-bottom))] lg:hidden" />
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
-        {showErrors && !validation.ok ? (
+        {offerEnded && !visibility.orderable ? (
+          <p role="alert" className="mb-2 text-[13px] font-semibold leading-5 text-red-700 dark:text-red-300">
+            Offer ended — this promotion is no longer available.
+          </p>
+        ) : showErrors && !validation.ok ? (
           <p role="alert" className="mb-2 text-[13px] font-medium leading-5 text-red-700 dark:text-red-300">
             {validation.errors[0]}
           </p>
