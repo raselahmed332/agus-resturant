@@ -42,7 +42,10 @@ export function SiteHeader() {
       <div className="site-container">
         <div className="flex h-[72px] items-center justify-between gap-4 lg:h-20">
           <Link to="/" className="flex min-h-11 shrink-0 items-center focus-ring" aria-label="AGUS Restaurant home">
-            <BrandLogo src={content.settings.logo || header.logo} className="h-9 md:h-10 lg:h-11" />
+            <BrandLogo
+              src={content.settings.logo || header.logo}
+              className="h-9 w-[108px] object-fill md:h-10 md:w-[120px] lg:h-11 lg:w-[132px]"
+            />
           </Link>
 
           <nav aria-label="Main navigation" className="scrollbar-hide hidden min-w-0 flex-1 items-center justify-center gap-4 overflow-x-auto px-2 md:flex lg:gap-7 lg:overflow-visible lg:px-0">
