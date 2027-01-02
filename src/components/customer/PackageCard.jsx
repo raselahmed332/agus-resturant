@@ -78,16 +78,16 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="grid grid-cols-2 gap-3">
-          <h3 className="text-pretty text-[15px] font-semibold leading-snug text-foreground">{pkg.nameEn}</h3>
-          <h3 lang="ar" dir="rtl" className="arabic text-pretty text-right text-base font-semibold leading-snug text-foreground">
+          <h3 className="text-pretty font-sans text-[18px] font-semibold leading-[1.3] text-foreground">{pkg.nameEn}</h3>
+          <h3 lang="ar" dir="rtl" className="arabic text-pretty text-right text-[19px] font-semibold leading-[1.3] text-foreground">
             {pkg.nameAr}
           </h3>
         </div>
 
         {display.description && (pkg.descEn || pkg.descAr) ? (
           <div className="mt-2 grid grid-cols-2 gap-3">
-            <p className="line-clamp-3 text-[13px] leading-5 text-muted">{pkg.descEn}</p>
-            <p lang="ar" dir="rtl" className="arabic line-clamp-3 text-right text-[13px] leading-5 text-muted">
+            <p className="line-clamp-3 text-sm leading-[21px] font-normal text-[#383838] dark:text-[#d9d9d9]">{pkg.descEn}</p>
+            <p lang="ar" dir="rtl" className="arabic line-clamp-3 text-right text-sm leading-[21px] font-normal text-[#383838] dark:text-[#d9d9d9]">
               {pkg.descAr}
             </p>
           </div>
@@ -102,7 +102,7 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
           </p>
         ) : null}
 
-        <ul className="mb-4 mt-3 space-y-1.5 text-xs leading-5 text-muted">
+        <ul className="mb-4 mt-3 space-y-1.5 text-xs leading-5 font-medium text-[#333333] dark:text-[#e2e2e2]">
           {display.included && included.length ? (
             <li className="flex gap-1.5">
               <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
@@ -153,9 +153,9 @@ export function PackageCard({ pkg: rawPkg, foodsById = {}, className }) {
           ) : null}
         </ul>
 
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
+        <div className="mt-auto flex min-h-11 items-center justify-between gap-3 border-t border-border/70 pt-4">
           {display.price ? (
-            <span className="price text-[22px] font-bold leading-none text-primary">
+            <span className="price inline-flex min-h-11 items-center text-[22px] font-bold leading-none text-primary">
               {displayPrice.from ? <span className="mr-1 text-xs font-semibold text-muted">from</span> : null}
               {formatSAR(displayPrice.price)}
               {displayPrice.tierMinQty ? <span className="ml-1 text-[11px] font-medium text-muted">each · buy {displayPrice.tierMinQty}+</span> : null}

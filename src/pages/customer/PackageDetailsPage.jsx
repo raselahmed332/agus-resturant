@@ -230,8 +230,8 @@ export function PackageDetailsPage() {
               <p className="eyebrow">Package</p>
               <h1 className="mt-2 font-display text-4xl font-semibold leading-tight text-foreground">{pkg.nameEn}</h1>
               <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-2xl font-semibold text-foreground/70">{pkg.nameAr}</p>
-              {pkg.descEn ? <p className="mt-4 text-sm leading-7 text-muted">{pkg.descEn}</p> : null}
-              {pkg.descAr ? <p lang="ar" dir="rtl" className="arabic mt-2 text-right text-sm leading-7 text-muted">{pkg.descAr}</p> : null}
+              {pkg.descEn ? <p className="mt-4 text-sm leading-7 font-normal text-[#383838] dark:text-[#d9d9d9]">{pkg.descEn}</p> : null}
+              {pkg.descAr ? <p lang="ar" dir="rtl" className="arabic mt-2 text-right text-sm leading-7 font-normal text-[#383838] dark:text-[#d9d9d9]">{pkg.descAr}</p> : null}
               <p className="price mt-5 text-3xl font-bold text-primary">{formatSAR(pkg.price)}</p>
               {pkg.pricingMode === 'quantity' && pkg.quantityTiers.length ? (
                 <ul className="mt-2 space-y-1 text-xs text-muted">

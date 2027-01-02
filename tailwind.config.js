@@ -31,8 +31,8 @@ export default {
       },
       fontFamily: {
         display: ['"Playfair Display"', '"Playfair Fallback"', 'Georgia', 'serif'],
-        sans: ['Inter', '"Inter Fallback"', 'system-ui', 'sans-serif'],
-        arabic: ['Cairo', '"Cairo Fallback"', 'system-ui', 'sans-serif'],
+        sans: ['"Mona Sans"', '"Mona Sans Fallback"', 'system-ui', 'sans-serif'],
+        arabic: ['"IBM Plex Sans Arabic"', '"IBM Plex Sans Arabic Fallback"', 'system-ui', 'sans-serif'],
       },
       maxWidth: {
         site: '1280px',

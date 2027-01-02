@@ -105,9 +105,9 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
                     {displayPrice.tierMinQty ? <span className="ml-1 text-[11px] font-medium text-muted">buy {displayPrice.tierMinQty}+</span> : null}
                   </span>
                 </div>
-                {descEn ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{descEn}</p> : null}
+                {descEn ? <p className="mt-2 line-clamp-2 text-sm leading-6 font-normal text-[#383838] dark:text-[#d9d9d9]">{descEn}</p> : null}
                 {(custom?.descAr || pkg.highlight.descAr || pkg.descAr) ? (
-                  <p lang="ar" dir="rtl" className="arabic mt-1 line-clamp-2 text-right text-sm leading-6 text-muted">
+                  <p lang="ar" dir="rtl" className="arabic mt-1 line-clamp-2 text-right text-sm leading-6 font-normal text-[#383838] dark:text-[#d9d9d9]">
                     {custom?.descAr || pkg.highlight.descAr || pkg.descAr}
                   </p>
                 ) : null}
@@ -122,13 +122,13 @@ export function PromotionHighlights({ packages, foodsById = {}, place = 'home', 
                   </p>
                 ) : null}
                 {freeNames.length || offerText ? (
-                  <p className="mt-2.5 flex items-start gap-1.5 text-xs leading-5 text-muted">
+                  <p className="mt-2.5 flex items-start gap-1.5 text-xs leading-5 font-medium text-[#333333] dark:text-[#e2e2e2]">
                     <Gift className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                     <span>{[freeNames.length ? `Free: ${freeNames.join(', ')}` : '', offerText].filter(Boolean).join(' · ')}</span>
                   </p>
                 ) : null}
                 {scheduleSummary(pkg) ? (
-                  <p className="mt-1.5 text-[11px] text-muted">{scheduleSummary(pkg)}</p>
+                  <p className="mt-1.5 text-[11px] font-medium text-[#333333] dark:text-[#e2e2e2]">{scheduleSummary(pkg)}</p>
                 ) : null}
                 <Link
                   to={`/package/${pkg.id}`}

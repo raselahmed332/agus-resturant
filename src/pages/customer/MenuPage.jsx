@@ -326,7 +326,7 @@ export function MenuPage() {
                 قائمتنا
               </p>
             </div>
-            <p className="max-w-md text-sm leading-6 text-muted">
+            <p className="max-w-md text-sm leading-6 font-normal text-[#383838] dark:text-[#d9d9d9]">
               English and Arabic, side by side. Add dishes to prepare your order, then show it to your waiter.
             </p>
           </div>
@@ -456,10 +456,10 @@ export function MenuPage() {
             <div key={section.id} id={`menu-section-${section.id}`} className="mt-10 scroll-mt-56 first:mt-6 lg:scroll-mt-44">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-primary/20 pb-3">
                 <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">{section.nameEn}</h2>
-                <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">{section.nameAr}</span>
+                <span lang="ar" dir="rtl" className="arabic text-[22px] font-semibold leading-tight text-foreground">{section.nameAr}</span>
               </div>
-              {section.descEn ? <p className="mt-2 text-sm text-muted">{section.descEn}</p> : null}
-              {section.descAr ? <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-sm text-muted">{section.descAr}</p> : null}
+              {section.descEn ? <p className="mt-2 text-sm font-normal text-[#383838] dark:text-[#d9d9d9]">{section.descEn}</p> : null}
+              {section.descAr ? <p lang="ar" dir="rtl" className="arabic mt-1 text-right text-sm font-normal text-[#383838] dark:text-[#d9d9d9]">{section.descAr}</p> : null}
               <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {sectionPackages.map((pkg) => (
                   <PackageCard key={pkg.id} pkg={pkg} foodsById={foodsById} />
@@ -473,7 +473,7 @@ export function MenuPage() {
           <div className="mt-8">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-primary/20 pb-3">
               <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Packages &amp; Offers</h2>
-              <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">
+              <span lang="ar" dir="rtl" className="arabic text-[22px] font-semibold leading-tight text-foreground">
                 الباقات والعروض
               </span>
             </div>
@@ -492,7 +492,7 @@ export function MenuPage() {
                 <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
                   {group.category.nameEn}
                 </h2>
-                <span lang="ar" dir="rtl" className="arabic text-xl font-semibold text-foreground/70">
+                <span lang="ar" dir="rtl" className="arabic text-[22px] font-semibold leading-tight text-foreground">
                   {group.category.nameAr}
                 </span>
               </div>
@@ -540,12 +540,12 @@ function CategoryButton({ active, onClick, label, labelAr }) {
           : 'border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary-soft hover:text-primary active:bg-primary-soft dark:bg-surface',
       )}
     >
-      <span className="block text-xs font-semibold leading-4">{label}</span>
+      <span className="block text-sm font-semibold leading-[18px]">{label}</span>
       <span
         lang="ar"
         dir="rtl"
         className={cn(
-          'arabic block text-[11px] leading-4',
+          'arabic block text-[13px] leading-[18px]',
           active ? 'text-white/85' : 'text-muted',
         )}
       >

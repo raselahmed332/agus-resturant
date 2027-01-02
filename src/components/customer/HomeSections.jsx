@@ -84,8 +84,8 @@ export function AboutSection({ content }) {
           <p lang="ar" dir="rtl" className="arabic mt-2 text-right text-xl font-semibold text-foreground/75 sm:text-2xl">
             {data.headingAr}
           </p>
-          <p className="mt-5 text-pretty text-sm leading-7 text-muted sm:text-[15px]">{data.descriptionEn}</p>
-          <p lang="ar" dir="rtl" className="arabic mt-3 text-right text-sm leading-8 text-muted">
+          <p className="mt-5 text-pretty text-sm leading-7 font-normal text-[#383838] dark:text-[#d9d9d9] sm:text-[15px]">{data.descriptionEn}</p>
+          <p lang="ar" dir="rtl" className="arabic mt-3 text-right text-sm leading-8 font-normal text-[#383838] dark:text-[#d9d9d9]">
             {data.descriptionAr}
           </p>
           <div className="mt-7">
@@ -221,7 +221,7 @@ export function QuoteSection({ section }) {
               “{data.quoteEn || 'Simplicity, prepared with care, is the truest luxury.'}”
             </blockquote>
             {data.quoteAr ? (
-              <p lang="ar" dir="rtl" className="arabic mt-4 text-right text-lg leading-8 text-muted">
+              <p lang="ar" dir="rtl" className="arabic mt-4 text-right text-lg leading-8 font-normal text-[#383838] dark:text-[#d9d9d9]">
                 «{data.quoteAr}»
               </p>
             ) : null}

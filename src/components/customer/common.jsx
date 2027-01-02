@@ -87,14 +87,14 @@ export function SectionHeading({
         </p>
       ) : null}
       {descriptionEn ? (
-        <p className={cn('mt-4 max-w-xl text-pretty text-sm leading-7 text-muted sm:text-[15px]', align === 'center' && 'mx-auto')}>
+        <p className={cn('mt-4 max-w-xl text-pretty text-sm leading-7 font-normal text-[#383838] dark:text-[#d9d9d9] sm:text-[15px]', align === 'center' && 'mx-auto')}>
           {descriptionEn}
         </p>
       ) : null}
       {descriptionAr ? (
         <p
           className={cn(
-            'arabic mx-auto mt-2 max-w-xl text-sm leading-7 text-muted/90 sm:text-[15px]',
+            'arabic mx-auto mt-2 max-w-xl text-sm leading-7 font-normal text-[#383838] dark:text-[#d9d9d9] sm:text-[15px]',
             align === 'center' ? 'text-center' : 'text-right',
           )}
           lang="ar"

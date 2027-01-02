@@ -8,6 +8,14 @@
  * same metrics, so headings/body do not visibly reflow on slow mobile.
  */
 @font-face {
+  font-family: 'Mona Sans Fallback';
+  src: local('Arial'), local('Helvetica Neue');
+  size-adjust: 102%;
+  ascent-override: 94%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+@font-face {
   font-family: 'Inter Fallback';
   src: local('Arial'), local('Helvetica Neue');
   size-adjust: 106%;
@@ -24,7 +32,7 @@
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: 'Cairo Fallback';
+  font-family: 'IBM Plex Sans Arabic Fallback';
   src: local('Segoe UI'), local('Arial');
   size-adjust: 108%;
   ascent-override: 92%;
@@ -160,7 +168,7 @@
     --tw-ring-color: var(--primary-text);
   }
   .arabic {
-    font-family: 'Cairo', 'Cairo Fallback', system-ui, sans-serif;
+    font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans Arabic Fallback', system-ui, sans-serif;
     direction: rtl;
   }
   .price {

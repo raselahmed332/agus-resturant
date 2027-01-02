@@ -86,28 +86,28 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0">
-            <h3 className="text-pretty text-[15px] font-semibold leading-snug text-foreground">
+            <h3 className="text-pretty font-sans text-[18px] font-semibold leading-[1.3] text-foreground">
               {food.nameEn}
             </h3>
           </div>
           <div lang="ar" dir="rtl" className="min-w-0 text-right">
-            <h3 lang="ar" dir="rtl" className="arabic text-pretty text-base font-semibold leading-snug text-foreground">
+            <h3 lang="ar" dir="rtl" className="arabic text-pretty text-[19px] font-semibold leading-[1.3] text-foreground">
               {food.nameAr}
             </h3>
           </div>
         </div>
 
         <div className="mt-2 grid grid-cols-2 gap-3">
-          <p className="line-clamp-3 text-[13px] leading-5 text-muted">{food.descEn}</p>
-          <p lang="ar" dir="rtl" className="arabic line-clamp-3 text-right text-[13px] leading-5 text-muted">
+          <p className="line-clamp-3 text-sm leading-[21px] font-normal text-[#383838] dark:text-[#d9d9d9]">{food.descEn}</p>
+          <p lang="ar" dir="rtl" className="arabic line-clamp-3 text-right text-sm leading-[21px] font-normal text-[#383838] dark:text-[#d9d9d9]">
             {food.descAr}
           </p>
         </div>
 
         {food.calories ? (
-          <div className="mt-3 flex items-center justify-between gap-3 text-[10px] font-medium text-muted">
+          <div className="mt-3 flex items-center justify-between gap-3 text-xs font-medium font-medium text-[#333333] dark:text-[#e2e2e2]">
             <span className="inline-flex items-center gap-1">
-              <Flame className="h-3 w-3 text-primary/70" />
+              <Flame className="h-3.5 w-3.5 text-primary/70" />
               {food.calories} Cal
             </span>
             <span lang="ar" dir="rtl" className="arabic">
@@ -117,8 +117,8 @@ export function FoodCard({ food, className, showCategory = false, categoryName }
         ) : null}
 
         <div aria-hidden="true" className="min-h-4 flex-1" />
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/70 pt-4">
-          <span className="price text-[22px] font-bold leading-none text-primary">{formatSAR(food.price)}</span>
+        <div className="mt-auto flex min-h-11 items-center justify-between gap-3 border-t border-border/70 pt-4">
+          <span className="price inline-flex min-h-11 items-center text-[22px] font-bold leading-none text-primary">{formatSAR(food.price)}</span>
           {available && cartQty >= 99 ? (<span role="status" className="text-[11px] font-medium text-muted">Maximum 99 reached</span>) : null}
           {cartQty > 0 ? (
             <div className="inline-flex h-11 items-center rounded-xl bg-primary text-white" aria-label={`${food.nameEn} quantity in order`}>

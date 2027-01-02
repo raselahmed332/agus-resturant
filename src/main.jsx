@@ -1,8 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-// Subsetted fonts only: Latin for Inter/Playfair, Arabic+Latin for Cairo
-// (the default imports also shipped Cyrillic/Greek/Vietnamese subsets).
+// Subsetted fonts only: Latin for Mona Sans/Playfair/Inter (prices),
+// Arabic+Latin for IBM Plex Sans Arabic. The default imports would also
+// ship Cyrillic/Greek/Vietnamese subsets the site never uses.
+import '@fontsource/mona-sans/latin-400.css'
+import '@fontsource/mona-sans/latin-500.css'
+import '@fontsource/mona-sans/latin-600.css'
+import '@fontsource/mona-sans/latin-700.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
 import '@fontsource/inter/latin-600.css'
@@ -10,14 +15,14 @@ import '@fontsource/inter/latin-700.css'
 import '@fontsource/playfair-display/latin-500.css'
 import '@fontsource/playfair-display/latin-600.css'
 import '@fontsource/playfair-display/latin-700.css'
-import '@fontsource/cairo/arabic-400.css'
-import '@fontsource/cairo/arabic-500.css'
-import '@fontsource/cairo/arabic-600.css'
-import '@fontsource/cairo/arabic-700.css'
-import '@fontsource/cairo/latin-400.css'
-import '@fontsource/cairo/latin-500.css'
-import '@fontsource/cairo/latin-600.css'
-import '@fontsource/cairo/latin-700.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-500.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-700.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-400.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-500.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-600.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-700.css'
 import './index.css'
 import App from './App.jsx'
 

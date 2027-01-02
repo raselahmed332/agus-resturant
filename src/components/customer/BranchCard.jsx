@@ -70,9 +70,9 @@ export function BranchCard({ branch, className }) {
             {branch.nameAr}
           </h3>
         </div>
-        <p className="mt-2 line-clamp-2 text-[13px] leading-5 text-muted">{branch.addressEn}</p>
+        <p className="mt-2 line-clamp-2 text-[13px] leading-5 font-normal text-[#383838] dark:text-[#d9d9d9]">{branch.addressEn}</p>
         {branch.addressAr ? (
-          <p lang="ar" dir="rtl" className="arabic mt-1 line-clamp-2 text-right text-[13px] leading-6 text-muted">
+          <p lang="ar" dir="rtl" className="arabic mt-1 line-clamp-2 text-right text-[13px] leading-6 font-normal text-[#383838] dark:text-[#d9d9d9]">
             {branch.addressAr}
           </p>
         ) : null}

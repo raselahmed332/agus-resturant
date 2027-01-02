@@ -11,8 +11,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@fontsource/cairo": "^5.1.0",
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.1",
     "@fontsource/inter": "^5.1.0",
+    "@fontsource/mona-sans": "^6.0.2",
     "@fontsource/playfair-display": "^5.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
